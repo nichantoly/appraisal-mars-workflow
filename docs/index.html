@@ -1386,7 +1386,7 @@ if (typeof module !== "undefined") module.exports = MarsEngine;
    or opinion-of-value figure. */
 var MarsAnalysis = (function (M) {
   "use strict";
-  var VERSION = "2.5.0";
+  var VERSION = "2.5.1";
   var MONTH = 30.4375;
 
   // ------------------------------------------------------------------ parsing
@@ -3386,7 +3386,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
   function canReport() { return !S.framed || !!S.downloads; }
   function appendixToggle() {
     return h("label", { class: "check small report-app", hidden: !canReport() }, h("input", { type: "checkbox", checked: S.reportRecord !== false, onchange: function (e) { S.reportRecord = e.target.checked; } }),
-      h("span", { text: "Include the workfile record in the report (workfile note, data trail, reproducibility, appendices)" }));
+      h("span", { text: "Include the workfile note and sign-off in the report" }));
   }
   function refreshReportButtons() {
     Array.prototype.forEach.call(document.querySelectorAll(".report-btns"), function (box) { clear(box); reportButtons().forEach(function (b) { box.appendChild(b); }); });
@@ -3394,8 +3394,8 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     Array.prototype.forEach.call(document.querySelectorAll(".report-app"), function (l) { l.hidden = !canReport(); });
   }
   function reportHint() {
-    if (!S.framed) return "Print report opens your browser's print dialog with the report laid out for Letter paper: summary, grid, time, rates and curves, and cross-checks, then the workfile record. Pick Save as PDF to attach it to the appraisal. Save report file keeps an HTML copy you can print later.";
-    if (S.downloads) return "Save printable report gives you an HTML file: summary, grid, time, rates and curves, and cross-checks, then the workfile record. Open it in your browser, press its Print button, then Save as PDF to attach it to the appraisal.";
+    if (!S.framed) return "Print report opens your browser's print dialog with the report laid out for Letter paper: summary, time, rates and curves, and cross-checks, then the workfile note and your sign-off. The data trail, reproducibility and pool listings stay on this page. Pick Save as PDF to attach it to the appraisal. Save report file keeps an HTML copy you can print later.";
+    if (S.downloads) return "Save printable report gives you an HTML file: summary, time, rates and curves, and cross-checks, then the workfile note and your sign-off. The data trail, reproducibility and pool listings stay on this page. Open it in your browser, press its Print button, then Save as PDF to attach it to the appraisal.";
     return "This viewer can't print or save files. Open the standalone copy of this page (the .html file) in your browser to print the report.";
   }
   function renderResults(res, quiet) {
@@ -3998,13 +3998,13 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
       "WORKFILE NOTE: MARS / Regression Adjustment Support v" + res.version + " (browser)",
       "Run date: " + res.runDate + "   Effective date: " + st.effectiveDate + "   Sale age basis: " + (st.dateBasis === "contract_date" ? "contract date" : "closing date"),
       "Subject: " + ((S.payload && S.payload.subject.address) || "(not entered)") + (S.isDemo ? "   DATA: SYNTHETIC DEMO, NOT REAL SALES" : ""),
-      "Data: " + d.nMarket + " clean sales of " + d.nFile + " in the file (" + d.nExcluded + " excluded, reasons listed). Window " + d.window[0] + " to " + d.window[1] + ".",
+      "Data: " + d.nMarket + " clean sales of " + d.nFile + " in the file (" + d.nExcluded + " excluded; every reason is in the page's data trail). Window " + d.window[0] + " to " + d.window[1] + ".",
       "Priced lines: " + priced.join(", ") + "." + (res.controls.length ? " Background controls (never on the grid): " + res.controls.map(function (f) { return A.LABELS[f].toLowerCase(); }).join(", ") + "." : "") +
         (res.thin.length ? " Not enough data to price: " + res.thin.map(function (f) { return A.LABELS[f]; }).join(", ") + "." : ""),
       bathroomText(res),
       straightText(res),
       rulesSentence(res) ? "Grid rules: " + res.gridRules.text + " Lines not adjusted by these rules this run: " + res.grid.filter(isRuleLine).length + "." : "Grid rules: off (every line priced as the model gives it).",
-      "Weights: " + res.weights.nListing + " listing(s) with counts far from typical for their size counted for less (listed in the data trail); " + res.weights.nPrice + " of " + d.n + " pool sales priced far from the model got Huber weights below 1. Nothing was dropped for either.",
+      "Weights: " + res.weights.nListing + " listing(s) with counts far from typical for their size counted for less (listed in the page's data trail); " + res.weights.nPrice + " of " + d.n + " pool sales priced far from the model got Huber weights below 1. Nothing was dropped for either.",
       "Time index: " + T.method,
       "Time index result: " + (T.flat ? "no time trend cleared the GCV penalty (flat)" : [T.overallSlope ? "overall slope kept" : null, T.bends.length ? "bends at " + T.bends.join(", ") : null].filter(Boolean).join("; ")) +
         ". " + (segTxt ? "Segments: " + segTxt + ". " : "") + "R-squared " + dec(T.r2, 3) + "." + (T.season ? " Season vs Q1 (reported, not applied): Q2 " + pct(T.season.Q2) + ", Q3 " + pct(T.season.Q3) + ", Q4 " + pct(T.season.Q4) + "." : ""),
@@ -4030,8 +4030,8 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
   // ------------------------------------------------------------- printable report
   // One self-contained HTML document laid out for Letter paper. It is built from the same rows and charts as the page,
   // serialized, and either printed through a hidden frame (standalone page) or saved as a file (artifact viewer).
-  // Part one (summary, time, rates and curves, cross-checks) goes in the appraisal; the workfile record
-  // (workfile note, data trail, reproducibility, appendices) can be switched off before printing.
+  // Summary, time, rates and curves, and cross-checks go in the appraisal, then the workfile note and the appraiser's
+  // sign-off (which can be switched off before printing). Nothing prints after the sign-off.
   var REPORT_FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap">';
   var REPORT_CSS = [
@@ -4205,7 +4205,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
         ["Subject", meta.addr], ["Effective date", meta.eff + (st.dateBasis === "contract_date" ? " (sale age by contract date)" : " (sale age by closing date)")],
         meta.file ? ["File or case number", meta.file] : null, meta.by ? ["Prepared by", meta.by] : null,
         ["Sales file", (S.fileName || "MLS export") + ": " + int(d.nFile) + " sales, closed " + d.window[0] + " to " + d.window[1]],
-        ["Time index", int(d.nMarket) + " clean sales (" + int(d.nExcluded) + " excluded; every reason is in the workfile record)"],
+        ["Time index", int(d.nMarket) + " clean sales (" + int(d.nExcluded) + " excluded; every reason is in the page's data trail)"],
         ["Adjustment pool", int(d.n) + " sales" + (d.poolDesc.length ? " inside " + d.poolDesc.join("; ") : "; no similarity ranges set")],
         ["Priced lines", pricedLinesOf(res).map(function (f) { return A.LABELS[f]; }).join(", ") + ", plus market conditions (time)"],
         rulesSentence(res) ? ["Grid rules", rulesSentence(res)] : null,
@@ -4259,51 +4259,16 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
       h("p", { class: "hint", text: "Residual: the comp's time-adjusted price above (+) or below (-) the model's price for its features. CQA ranks that residual among all modeled sales from 0 to 10 (5 is the median); large residuals point to condition, quality, view or location the data don't carry. The listing column runs each comp's record through the same test the pool sales get." }),
       table(["Comp", "Price used", "Time-adjusted", "Model price", "Residual", "CQA", "In pool", "Listing"], compCheckRows(res), { num: [1, 2, 3, 4, 5], wrap: [7] }),
       h("h3", { text: "Leave-your-comps-out check" }),
-      res.influence ? h("p", { class: "hint", text: "The model refit without your comps' own sales: " + (moved ? moved + " line" + (moved > 1 ? "s" : "") + " moved outside the half-sample range and carry the COMP INFLUENCE flag." : "no line moved outside its half-sample range.") + " Every line is in the appendix to the workfile record." }) :
+      res.influence ? h("p", { class: "hint", text: "The model refit without your comps' own sales: " + (moved ? moved + " line" + (moved > 1 ? "s" : "") + " moved outside the half-sample range and carry the COMP INFLUENCE flag." : "no line moved outside its half-sample range.") + " Every line is on the page." }) :
         h("p", { class: "hint", text: st.leaveCompsOut ? "None of the comps is in the adjustment pool, so none of them shaped the model." : "Switched off for this run." }),
       ir.length ? table(["Comp", "Line", "With comps", "Without", "Change", "Half-sample range", "Without is"], ir, { num: [2, 3, 4] }) : null]);
   }
+  // The printed report ends at the appraiser's sign-off. The data trail, reproducibility table and pool listings
+  // (listing weights, prices far from the model, repeat sales, excluded sales, monthly index, leave-comps-out detail)
+  // stay on the page and in its CSV copies; none of them prints.
   function rpRecord(res, meta) {
-    var st = res.settings, d = res.data, T = res.time, W = res.weights, out = [];
-    out.push(sheet("record", [h("div", { class: "eyebrow" }, h("i"), "Workfile record"), h("h2", { text: "Workfile note" }), h("pre", { class: "note-text", text: buildNote(res) }),
-      h("div", { class: "sign" }, h("div", { text: "Appraiser" + (meta.by ? ": " + meta.by : "") }), h("div", { text: "Date" }))]));
-    var cr = exclusionCounts(res);
-    out.push(sheet("record", [h("h2", { text: "Data trail" }),
-      h("p", { text: int(d.nFile) + " sales in the file; " + int(d.nExcluded) + " excluded by the cleaning rules; " + int(d.nMarket) + " clean sales build the time index; " + (d.poolDesc.length ? int(d.n) + " of them price the lines" : "all of them price the lines") + (d.nOutsidePool ? " (" + int(d.nOutsidePool) + " outside the similarity ranges, used for the time index only)" : "") + "." }),
-      h("h3", { text: "Run notes" }), h("ul", { class: "notes" }, res.notes.map(function (t) { return h("li", { text: t }); })),
-      h("h3", { text: "Listings given less weight (" + W.nListing + ")" }),
-      h("p", { class: "hint", text: "Counts compared with what is typical for each sale's size: the median of the nearest " + W.normK + " sales by GLA. A count more than " + gfmtUI(st.countWeightCut) + " off gets weight " + gfmtUI(st.countWeightCut) + " divided by the distance; a finished basement with blank lower-level rooms and extra rooms on the main line is halved again. These sales stay in; they count for less." }),
-      W.nListing ? table(["MLS", "Address", "Price", "Closed", "Weight", "Why"], listingRows(res), { num: [2, 3, 4], wrap: [5] }) : h("p", { class: "hint", text: "Every listing looks normal for its size." }),
-      h("h3", { text: "Prices far from the model (" + W.nPrice + ")" }),
-      h("p", { class: "hint", text: "Pool sales priced more than 1.345 robust standard deviations from the model count for proportionally less; the 15 lowest weights are shown. These are usually condition: a dated house or a full renovation the MLS fields do not describe." }),
-      W.nPrice ? table(["MLS", "Address", "Time-adjusted", "Model price", "Residual", "Weight"], priceRows(res), { num: [2, 3, 4, 5] }) : h("p", { class: "hint", text: "No pool sale sits that far from the model." }),
-      h("h3", { text: "Excluded and time-only sales by reason" }),
-      cr.length ? table(["Reason", "Sales"], cr, { num: [1] }) : h("p", { class: "hint", text: "Nothing was excluded." }),
-      res.repeatSales && res.repeatSales.length ? h("h3", { text: "Repeat sales (" + res.repeatSales.length + ")" }) : null,
-      res.repeatSales && res.repeatSales.length ? table(["Property", "Earlier sale", "Later sale", "Days", "Change", "Action"], res.repeatSales.map(function (p) {
-        return [p.property, p.earlierClose + " " + dollars(p.earlierPrice), p.laterClose + " " + dollars(p.laterPrice), int(p.days), (p.pct >= 0 ? "+" : "") + dec(p.pct, 1) + "%",
-          p.likelyFlip ? (p.excludedForFlip ? "earlier sale dropped (likely flip)" : p.priorReason ? "earlier sale already dropped: " + p.priorReason : "likely flip, rule off") : "both kept"]; }), { num: [3, 4], wrap: [5] }) : null]));
-    out.push(sheet("record", [h("h2", { text: "Reproducibility" }),
-      h("p", { class: "hint", text: "Everything a reviewer needs to rerun this analysis: the same file, settings and seed give the same numbers in this page and in the R reference script." }),
-      table(["Item", "Value"], reproItems(res).map(function (i) { return [i[0], h("span", { class: "mono", text: i[1], style: "overflow-wrap:anywhere" })]; }), { wrap: [1] }),
-      h("h3", { text: "Model terms and coefficients" }), table(["Term", "Coefficient"], termRows(res), { num: [1] })]));
-    var mo = T.months.slice().reverse(), half = Math.ceil(mo.length / 2);
-    var moTable = function (list) { return table(["Month", "Sales", "To eff. date", "Range"], list.map(function (x) { return [x.month, int(x.sales), pct(x.pct, 2), pctRange(x.hsLo, x.hsHi)]; }), { num: [1, 2, 3] }); };
-    out.push(sheet("record", [h("h2", { text: "Appendix A. Monthly index" }),
-      h("p", { class: "hint", text: "The percent change from a sale in each month to the effective date, with the half-sample range: the table behind the time chart." }),
-      h("div", { class: "two" }, moTable(mo.slice(0, half)), moTable(mo.slice(half)))]));
-    var lr = res.influence ? looRows(res) : [];
-    if (lr.length) out.push(sheet("record", [h("h2", { text: "Appendix B. Leave-your-comps-out detail" }),
-      h("p", { class: "hint", text: "Every model line refit without the comps' own sales, beside its half-sample range. A line outside its range carries the COMP INFLUENCE flag." }),
-      table(["Comp", "Line", "With comps", "Without", "Change", "Half-sample range", "Without is"], lr, { num: [2, 3, 4] })]));
-    // sales outside the similarity ranges are clean sales the time index uses; the rule defines them, so they are counted, not listed
-    var timeOnly = d.exclusions.filter(function (e) { return /^outside the adjustment-pool ranges/.test(e.reason); }).length;
-    var er = d.exclusions.filter(function (e) { return !/^outside the adjustment-pool ranges/.test(e.reason); })
-      .map(function (e) { return [e.mls_id, e.address, fin(e.sale_price) ? dollars(e.sale_price) : "", e.date || "", e.reason]; });
-    out.push(sheet("record", [h("h2", { text: "Appendix " + (lr.length ? "C" : "B") + ". Excluded sales (" + er.length + ")" }),
-      timeOnly ? h("p", { class: "hint", text: int(timeOnly) + " clean sales outside the similarity ranges (" + d.poolDesc.join("; ") + ") fed the time index only and are not listed here; the page's Copy exclusions (CSV) and the R script's exclusions.csv list every one." }) : null,
-      er.length ? table(["MLS", "Address", "Price", "Date", "Reason"], er, { num: [2, 3], wrap: [4] }) : h("p", { class: "hint", text: "Nothing was excluded." })]));
-    return out;
+    return [sheet("record", [h("div", { class: "eyebrow" }, h("i"), "Appraiser sign-off"), h("h2", { text: "Workfile note" }), h("pre", { class: "note-text", text: buildNote(res) }),
+      h("div", { class: "sign" }, h("div", { text: "Appraiser" + (meta.by ? ": " + meta.by : "") }), h("div", { text: "Date" }))])];
   }
   function buildReportHTML(res) {
     var meta = reportMeta(res), st = res.settings, withRecord = S.reportRecord !== false;
@@ -4319,7 +4284,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
       "@bottom-left{content:" + cssString(foot) + ";font:7pt \"Public Sans\",Arial,sans-serif;color:#5b6272;vertical-align:top;padding-top:10pt}" +
       "@bottom-right{content:\"Page \" counter(page) \" of \" counter(pages);font:7pt \"Public Sans\",Arial,sans-serif;color:#5b6272;vertical-align:top;padding-top:10pt}}";
     var toolbar = '<div class="toolbar"><button type="button" onclick="window.print()">Print or save as PDF</button>' +
-      '<label><input type="checkbox"' + (withRecord ? " checked" : "") + ' onchange="document.body.classList.toggle(\'no-rec\',!this.checked)"> Include the workfile record (note, data trail, reproducibility, appendices)</label>' +
+      '<label><input type="checkbox"' + (withRecord ? " checked" : "") + ' onchange="document.body.classList.toggle(\'no-rec\',!this.checked)"> Include the workfile note and sign-off</label>' +
       '<span class="tb-hint">Letter, portrait. In the print dialog pick Save as PDF to attach it to the appraisal.</span></div>';
     var title = "Adjustment support, " + meta.addr + ", " + meta.eff;
     return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>" + escHTML(title) + "</title>\n" +
