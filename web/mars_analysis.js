@@ -3,7 +3,7 @@
    or opinion-of-value figure. */
 var MarsAnalysis = (function (M) {
   "use strict";
-  var VERSION = "2.5.0";
+  var VERSION = "2.5.1";
   var MONTH = 30.4375;
 
   // ------------------------------------------------------------------ parsing

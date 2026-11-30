@@ -1,4 +1,4 @@
-# MARS / Regression Adjustment Support (v2.5.0)
+# MARS / Regression Adjustment Support (v2.5.1)
 
 Adjustment support for residential sales-comparison grids, pulled from your own MLS export. It prices the lines an appraiser actually adjusts: site (in dollars per square foot of lot), bedrooms, full baths and half baths (above grade), GLA, garage spaces, carport spaces and pool, plus a percent market-conditions (time) line from a quality-adjusted index built on every sale in the export. MARS (multivariate adaptive regression splines, the R `earth` package) finds where each curve bends. Built for litigation work, including divorce assignments with retrospective effective dates.
 
@@ -12,6 +12,10 @@ Two ways to run it. They give the same numbers to the cent:
 The output is adjustment **support** only. It never produces an indicated value, a reconciled value or an opinion of value. The licensed appraiser selects every final adjustment.
 
 ---
+
+## What changed in v2.5.1: the printed report ends at the sign-off
+
+The browser page's printed report is the summary, time, rates and curves, cross-checks, then the workfile note and the appraiser's sign-off. Nothing prints after the sign-off: the data trail, the reproducibility table and every list of pool sales (listing weights, prices far from the model, repeat sales, excluded sales, the monthly index and the leave-comps-out detail) stay on the page and in its CSV copies. A large export no longer adds dozens of pages. No calculation changed.
 
 ## What changed in v2.5: the appraiser's grid rules
 
@@ -253,7 +257,7 @@ Have your E&O carrier or an appraisal attorney review this block once before ado
 Ask the assistant to run the R script, not to estimate from the data:
 
 ```
-Run R/mars_adjustment_support.R (v2.5.0) from this repository on my files with the default
+Run R/mars_adjustment_support.R (v2.5.1) from this repository on my files with the default
 settings unless I say otherwise: sales.csv (my MLS export), subject.csv (effective date
 and subject features), comps.txt. Do not change the code and do not impute anything.
 Report comp_grid.csv line by line with the amount, half-sample range and status, list every
@@ -275,4 +279,4 @@ Never produce an indicated, reconciled or opinion-of-value figure.
 
 MARS: J. H. Friedman, "Multivariate Adaptive Regression Splines," *Annals of Statistics* 19(1), 1991. The `earth` R package by S. Milborrow, from whose source the JavaScript engine was reimplemented. Parameter recipe, the value-contribution adjustment convention and the CQA rank follow W. Craytor's open-source earthUI.
 
-*MARS / Regression Adjustment Support v2.5.0. MIT License.*
+*MARS / Regression Adjustment Support v2.5.1. MIT License.*

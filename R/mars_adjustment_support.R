@@ -99,6 +99,10 @@
 #  verified comps.csv row). gla_no_adjust_sf = null turns them off. They change
 #  grid lines only, never the model.
 #
+# v2.5.1: the browser page's printed report ends at the appraiser's sign-off (no
+# data trail, reproducibility table or pool listings in print). Nothing in this
+# script's calculations or outputs changed; only the version number.
+#
 # USAGE
 #   Rscript mars_adjustment_support.R <sales.csv> <subject.csv> <comps> <out_dir> [config.json]
 #
@@ -125,7 +129,7 @@
 # =============================================================================
 
 suppressMessages({ library(earth); library(jsonlite) })
-ENGINE_VERSION <- "2.5.0"
+ENGINE_VERSION <- "2.5.1"
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) stop("Usage: Rscript mars_adjustment_support.R sales.csv subject.csv comps.txt[,comps.csv] out_dir [config.json]")
