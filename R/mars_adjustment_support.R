@@ -277,7 +277,7 @@ read_csv_clean <- function(path) {
 parse_end_unit <- function(x) {
   s <- trimws(as.character(x)); s[is.na(s)] <- ""
   out <- rep(NA_integer_, length(s))
-  is_end <- grepl("\\b(end|corner)\\b", s, ignore.case = TRUE) | s == "1" | grepl("^(true|yes|y)$", s, ignore.case = TRUE)
+  is_end <- grepl("\\b(end|corner|twin|duplex)\\b|semi[- ]?detached", s, ignore.case = TRUE) | s == "1" | grepl("^(true|yes|y)$", s, ignore.case = TRUE)
   is_int <- grepl("\\b(interior|middle|inside|center)\\b", s, ignore.case = TRUE) | s == "0" | grepl("^(false|no|n)$", s, ignore.case = TRUE)
   out[is_end] <- 1L; out[!is_end & is_int] <- 0L
   out

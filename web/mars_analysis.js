@@ -171,7 +171,7 @@ var MarsAnalysis = (function (M) {
       var pool = has("pool") ? (/yes - personal/i.test(poolRaw) || poolRaw === "1" || /^(true|y)$/i.test(poolRaw) ? 1 : 0) : NaN;
       var euRaw = String(g("end_unit") == null ? "" : g("end_unit")).trim();
       var endUnit = !has("end_unit") || !euRaw ? NaN :
-        (/\b(end|corner)\b/i.test(euRaw) || euRaw === "1" || /^(true|yes|y)$/i.test(euRaw) ? 1 :
+        (/\b(end|corner|twin|duplex)\b|semi[- ]?detached/i.test(euRaw) || euRaw === "1" || /^(true|yes|y)$/i.test(euRaw) ? 1 :
           (/\b(interior|middle|inside|center)\b/i.test(euRaw) || euRaw === "0" || /^(false|no|n)$/i.test(euRaw) ? 0 : NaN));
       var carport = has("carport") ? zero(g("carport")) : ((has("carport_att") || has("carport_det")) ? zero(g("carport_att")) + zero(g("carport_det")) : NaN);
       var bfs = num(g("bg_fin_sf")), btype = String(g("basement_type") == null ? "" : g("basement_type"));

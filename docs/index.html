@@ -436,7 +436,7 @@ footer.site .cols-2 p { font-size: 0.86rem; color: var(--ink-2); }
         <span class="l">Property type</span>
         <div class="seg" id="prop-type" role="radiogroup" aria-label="Property type">
           <button type="button" role="radio" aria-checked="true" data-pt="detached" class="active">Detached</button>
-          <button type="button" role="radio" aria-checked="false" data-pt="attached">Attached / Townhouse</button>
+          <button type="button" role="radio" aria-checked="false" data-pt="attached">Attached / TH / Duplex</button>
           <button type="button" role="radio" aria-checked="false" data-pt="condo">Condo</button>
         </div>
         <small id="pt-hint">Detached: site, rooms, GLA, garage, carport and pool. End unit is never checked or weighted.</small>
@@ -1570,7 +1570,7 @@ var MarsAnalysis = (function (M) {
       var pool = has("pool") ? (/yes - personal/i.test(poolRaw) || poolRaw === "1" || /^(true|y)$/i.test(poolRaw) ? 1 : 0) : NaN;
       var euRaw = String(g("end_unit") == null ? "" : g("end_unit")).trim();
       var endUnit = !has("end_unit") || !euRaw ? NaN :
-        (/\b(end|corner)\b/i.test(euRaw) || euRaw === "1" || /^(true|yes|y)$/i.test(euRaw) ? 1 :
+        (/\b(end|corner|twin|duplex)\b|semi[- ]?detached/i.test(euRaw) || euRaw === "1" || /^(true|yes|y)$/i.test(euRaw) ? 1 :
           (/\b(interior|middle|inside|center)\b/i.test(euRaw) || euRaw === "0" || /^(false|no|n)$/i.test(euRaw) ? 0 : NaN));
       var carport = has("carport") ? zero(g("carport")) : ((has("carport_att") || has("carport_det")) ? zero(g("carport_att")) + zero(g("carport_det")) : NaN);
       var bfs = num(g("bg_fin_sf")), btype = String(g("basement_type") == null ? "" : g("basement_type"));
@@ -2909,7 +2909,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     framed: (function () { try { return window.self !== window.top; } catch (e) { return true; } })() || !!(window.claude && typeof window.claude.use === "function") };
   var PT_HINT = {
     detached: "Detached: site, rooms, GLA, garage, carport and pool. End unit is never checked or weighted.",
-    attached: "Attached / Townhouse: includes End unit (from Structure Type) alongside Site so you can apply either or both.",
+    attached: "Attached / Townhouse / Semi-Detached: includes End unit (End, Corner, Twin/Semi-Detached, Duplex = End; Interior = Interior) alongside Site so you can apply either or both.",
     condo: "Condo: omits site, end unit, carport, pool, levels and finished basement so they are never checked, dropped or weighted."
   };
   var FHFA_PRESETS = (function () { try { return JSON.parse(document.getElementById("fhfa-presets").textContent); } catch (e) { return []; } })();

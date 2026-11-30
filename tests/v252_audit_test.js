@@ -47,8 +47,8 @@ const ok = (cond, ...m) => { checked++; if (!cond) { bad++; console.log('FAIL', 
   ok(bRows[4].fin_bsmt === 0, 'Not Finished -> 0');
   ok(bRows[5].fin_bsmt === 0, 'Non-Finished -> 0');
 
-  // 4. Townhouse End Unit auto-detection (End vs Interior -> 1/0; Detached -> NaN so SFR unaffected)
-  const thCsv = 'MLS Number,Structure Type\n1,End of Row/Townhouse\n2,Interior Row/Townhouse\n3,Detached\n4,Corner Townhouse\n5,Middle Unit\n6,\n';
+  // 4. Townhouse & Semi-Detached/Duplex End Unit detection (End/Corner/Twin/Semi-Detached/Duplex -> 1; Interior -> 0; Detached -> NaN)
+  const thCsv = 'MLS Number,Structure Type\n1,End of Row/Townhouse\n2,Interior Row/Townhouse\n3,Detached\n4,Corner Townhouse\n5,Middle Unit\n6,\n7,Twin/Semi-Detached\n8,Semi-Detached\n9,Duplex\n10,Half Duplex\n';
   const thRows = A.mapRows(A.parseCSV(thCsv), A.autoMap(A.parseCSV(thCsv).header));
   ok(thRows[0].end_unit === 1, 'End of Row/Townhouse -> 1');
   ok(thRows[1].end_unit === 0, 'Interior Row/Townhouse -> 0');
@@ -56,6 +56,10 @@ const ok = (cond, ...m) => { checked++; if (!cond) { bad++; console.log('FAIL', 
   ok(thRows[3].end_unit === 1, 'Corner Townhouse -> 1');
   ok(thRows[4].end_unit === 0, 'Middle Unit -> 0');
   ok(isNaN(thRows[5].end_unit), 'Blank Structure Type -> NaN');
+  ok(thRows[6].end_unit === 1, 'Twin/Semi-Detached -> 1');
+  ok(thRows[7].end_unit === 1, 'Semi-Detached -> 1');
+  ok(thRows[8].end_unit === 1, 'Duplex -> 1');
+  ok(thRows[9].end_unit === 1, 'Half Duplex -> 1');
 
   // 5. End-to-end townhouse run: end_unit auto-added, priced, positive (~$18k true premium)
   const thSales = sales.map((r, i) => {
