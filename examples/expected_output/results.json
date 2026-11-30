@@ -2,10 +2,10 @@
   "scope_notice": "Scope and use: statistical analysis supporting the appraiser's adjustment development. Per-unit figures and line amounts are model estimates with stated uncertainty, not confirmed market facts. The appraiser makes all final adjustment selections, within or outside the supported ranges. No indicated, reconciled or opinion-of-value figure is produced. Prepared with reference to USPAP Advisory Opinion 41 (Use of Technology in an Appraisal or Appraisal Review Assignment): the tool cannot comply with USPAP; the appraiser remains responsible for judging whether this output is accurate and relevant to the assignment.",
   "engine": {
     "name": "MARS / Regression Adjustment Support",
-    "version": "2.3.1",
+    "version": "2.5.0",
     "earth_version": "5.3.3",
     "r_version": "R version 4.3.3 (2024-02-29)",
-    "run_date": "2026-10-29"
+    "run_date": "2026-11-29"
   },
   "assignment": {
     "effective_date": "2026-09-15",
@@ -33,7 +33,7 @@
       "distressed / non-market sale type": 11,
       "price above the time model's estimate by more than 3x (data error or not a market sale)": 2
     },
-    "notes": ["Raw Bright MLS export detected; mapped to standard schema (bedrooms and baths above grade; blank garage, half bath and carport = 0).", "Price screen: 2 sale(s) sold for more than 3x above or below what the time model expects for their features and date; left out of both pools and listed in exclusions: DEMO200019, DEMO200176.", "Cleaning: 320 sales in file, 307 clean, 13 excluded. Effective date 2026-09-15, sale age from closing date, window 2021-05-08 to 2026-08-18.", "Listing weights: 37 of 307 clean sales count for less because a bedroom, bath, garage or carport count sits more than 2 away from what is typical for their size (the median of the nearest 61 sales by GLA), or a finished basement has its lower-level rooms left blank while the main line shows more rooms than typical. Nothing is dropped for this; the list is in listing_weights.csv.", "Time index: 307 clean sales, log-price model with the model features and quarter of the year; bends allowed every 6 months with 20 sales on each side (9 candidate dates). Kept: overall slope. R-squared 0.857 (weighted). 49 sale(s) priced far from the time model got less weight.", "Adjustment pool: 281 of 307 clean sales inside your ranges (lot_sf 5,000 to any; year_built 1968 to any).", "Priced on the grid: Site, Bedrooms, Full baths, Half baths, Gross living area, Garage, Carport, Pool. Background controls in the model, never on the grid: year built, levels, finished basement.", "Adjustment model: MARS left out bedrooms, half baths, carport, levels, finished basement; each went back in as a straight line so every priced line gets a number and a range.", "Weighted fit: 54 of 281 pool sales priced far from the model (beyond 1.345 robust standard deviations) got less weight; with the listing weights the pool counts as 266 full-weight sales.", "Comps not in the modeled data (still adjusted, flagged): MANUAL001 (not in the sales file); MANUAL002 (not in the sales file).", "Comps outside your adjustment-pool ranges (still adjusted; lines that fall outside the modeled sales are flagged): DEMO200033.", "Comp listings that look off by the same test the pool sales get: C3 4066 Briar Gate Pl (finished basement with the lower-level rooms left blank and more above-grade rooms than typical (basement rooms probably listed on the main line)); C4 4099 Fox Hollow Dr (6 garage spaces where 2 is typical for its size). Check those records before relying on their count lines.", "FHFA check: FHFA all-transactions HPI, Fairfax County, VA (FRED ATNHPIUS51059A), annual, 2010 to 2025 (ends before the effective date, so its changes run to 2025 only). Compared with this index over the same annual periods.", "Leave-comps-out check: refit without the 3 comp(s) in the adjustment pool; 0 line(s) moved outside their half-sample range."]
+    "notes": ["Raw Bright MLS export detected; mapped to standard schema (bedrooms and baths above grade; blank garage, half bath and carport = 0).", "Price screen: 2 sale(s) sold for more than 3x above or below what the time model expects for their features and date; left out of both pools and listed in exclusions: DEMO200019, DEMO200176.", "Cleaning: 320 sales in file, 307 clean, 13 excluded. Effective date 2026-09-15, sale age from closing date, window 2021-05-08 to 2026-08-18.", "Listing weights: 37 of 307 clean sales count for less because a bedroom, bath, garage or carport count sits more than 2 away from what is typical for their size (the median of the nearest 61 sales by GLA), or a finished basement has its lower-level rooms left blank while the main line shows more rooms than typical. Nothing is dropped for this; the list is in listing_weights.csv.", "Time index: 307 clean sales, log-price model with the model features and quarter of the year; bends allowed every 6 months with 20 sales on each side (9 candidate dates). Kept: overall slope. R-squared 0.857 (weighted). 49 sale(s) priced far from the time model got less weight.", "Adjustment pool: 281 of 307 clean sales inside your ranges (lot_sf 5,000 to any; year_built 1968 to any).", "Priced on the grid: Site, Bedrooms, Full baths, Half baths, Gross living area, Garage, Carport, Pool. Background controls in the model, never on the grid: year built, levels, finished basement.", "Grid rules: a GLA difference of 100 sf or less gets no GLA adjustment. More than 100 sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment covers it. At 100 sf or less, the bedroom line is adjusted whenever the counts differ. Bath lines are always adjusted.", "Bathrooms: one count in the adjustment model, full baths plus 0.5 x half baths (above grade), as a straight line. The half-bath line is priced at 50% of the full-bath rate (the appraiser's standard), not estimated separately.", "Adjustment model: MARS left out bedrooms, carport, levels, finished basement; each went back in as a straight line so every priced line gets a number and a range.", "Weighted fit: 64 of 281 pool sales priced far from the model (beyond 1.345 robust standard deviations) got less weight; with the listing weights the pool counts as 265 full-weight sales.", "Comps not in the modeled data (still adjusted, flagged): MANUAL001 (not in the sales file); MANUAL002 (not in the sales file).", "Comps outside your adjustment-pool ranges (still adjusted; lines that fall outside the modeled sales are flagged): DEMO200033.", "Comp listings that look off by the same test the pool sales get: C3 4066 Briar Gate Pl (finished basement with the lower-level rooms left blank and more above-grade rooms than typical (basement rooms probably listed on the main line)); C4 4099 Fox Hollow Dr (6 garage spaces where 2 is typical for its size). Check those records before relying on their count lines.", "FHFA check: FHFA all-transactions HPI, Fairfax County, VA (FRED ATNHPIUS51059A), annual, 2010 to 2025 (ends before the effective date, so its changes run to 2025 only). Compared with this index over the same annual periods.", "Leave-comps-out check: refit without the 3 comp(s) in the adjustment pool; 0 line(s) moved outside their half-sample range."]
   },
   "variables": {
     "priced": ["lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"],
@@ -43,8 +43,7 @@
     "sales_differing_from_most_common": {
       "lot_sf": 279,
       "beds_ag": 172,
-      "fb_ag": 159,
-      "hb_ag": 119,
+      "bath_eq": 218,
       "gla": 275,
       "garage": 147,
       "carport": 18,
@@ -52,6 +51,17 @@
       "year_built": 271,
       "levels": 106,
       "fin_bsmt": 130
+    },
+    "bathrooms": {
+      "model": "one count: full + ratio x half",
+      "half_bath_ratio": 0.5,
+      "model_column": "bath_eq"
+    },
+    "straight_lines": ["beds_ag", "bath_eq", "carport"],
+    "grid_rules": {
+      "on": true,
+      "gla_no_adjust_sf": 100,
+      "bedroom_gla_rule": true
     }
   },
   "weights": {
@@ -60,8 +70,8 @@
     "count_weight_cut": 2,
     "lumped_weight": 0.5,
     "huber_k": 1.345,
-    "model_price_downweighted": 54,
-    "model_effective_n": 265.9,
+    "model_price_downweighted": 64,
+    "model_effective_n": 264.5,
     "time_price_downweighted": 49,
     "time_effective_n": 292.7
   },
@@ -79,12 +89,12 @@
     {
       "comp_mls": "DEMO200033",
       "feature": "garage",
-      "review_flag": "REVERSED SEGMENT: 3 to 6 at -$4,253/space (-$12,758). More of this feature normally adds value; check the segment and its value curve before relying on this line."
+      "review_flag": "REVERSED SEGMENT: 3 to 6 at -$4,049/space (-$12,148). More of this feature normally adds value; check the segment and its value curve before relying on this line."
     },
     {
       "comp_mls": "MANUAL002",
       "feature": "carport",
-      "review_flag": "REVERSED SEGMENT: 0 to 1 at -$4,764/space (-$4,764). More of this feature normally adds value; check the segment and its value curve before relying on this line."
+      "review_flag": "REVERSED SEGMENT: 0 to 1 at -$4,592/space (-$4,592). More of this feature normally adds value; check the segment and its value curve before relying on this line."
     }
   ],
   "time_index": {
@@ -274,128 +284,128 @@
         "dir": 0,
         "cut": 0,
         "forced": false,
-        "coefficient": 429735.0581
+        "coefficient": 394371.0279
       },
       {
         "predictor": "gla",
         "dir": 1,
         "cut": 1890,
         "forced": false,
-        "coefficient": 87.2549
+        "coefficient": 86.8146
       },
       {
         "predictor": "gla",
         "dir": -1,
         "cut": 1890,
         "forced": false,
-        "coefficient": -114.9989
-      },
-      {
-        "predictor": "lot_sf",
-        "dir": 1,
-        "cut": 20941,
-        "forced": false,
-        "coefficient": 0.9691
+        "coefficient": -112.6152
       },
       {
         "predictor": "lot_sf",
         "dir": -1,
         "cut": 20941,
         "forced": false,
-        "coefficient": -4.0055
+        "coefficient": -4.1099
+      },
+      {
+        "predictor": "bath_eq",
+        "dir": 2,
+        "cut": 1,
+        "forced": false,
+        "coefficient": 16386.8436
       },
       {
         "predictor": "year_built",
         "dir": 1,
         "cut": 2007,
         "forced": false,
-        "coefficient": 2829.8376
+        "coefficient": 3209.7731
       },
       {
         "predictor": "year_built",
         "dir": -1,
         "cut": 2007,
         "forced": false,
-        "coefficient": -845.2306
-      },
-      {
-        "predictor": "fb_ag",
-        "dir": 1,
-        "cut": 2,
-        "forced": false,
-        "coefficient": 20766.1387
+        "coefficient": -784.2687
       },
       {
         "predictor": "garage",
         "dir": 1,
         "cut": 3,
         "forced": false,
-        "coefficient": -4252.6112
+        "coefficient": -4049.4116
       },
       {
         "predictor": "garage",
         "dir": -1,
         "cut": 3,
         "forced": false,
-        "coefficient": -7708.6417
+        "coefficient": -7875.7814
       },
       {
         "predictor": "pool",
         "dir": 2,
         "cut": 0,
         "forced": false,
-        "coefficient": 19564.7726
+        "coefficient": 18323.7317
+      },
+      {
+        "predictor": "lot_sf",
+        "dir": 1,
+        "cut": 42316,
+        "forced": false,
+        "coefficient": -3.0855
+      },
+      {
+        "predictor": "lot_sf",
+        "dir": 1,
+        "cut": 30428,
+        "forced": false,
+        "coefficient": 3.3516
       },
       {
         "predictor": "beds_ag",
         "dir": 2,
         "cut": 0,
         "forced": true,
-        "coefficient": 2395.6334
-      },
-      {
-        "predictor": "hb_ag",
-        "dir": 2,
-        "cut": 0,
-        "forced": true,
-        "coefficient": 5324.5949
+        "coefficient": 2855.389
       },
       {
         "predictor": "carport",
         "dir": 2,
         "cut": 0,
         "forced": true,
-        "coefficient": -4764.2434
+        "coefficient": -4592.3241
       },
       {
         "predictor": "levels",
         "dir": 2,
         "cut": 0,
         "forced": true,
-        "coefficient": -5413.7075
+        "coefficient": -4294.0505
       },
       {
         "predictor": "fin_bsmt",
         "dir": 2,
         "cut": 0,
         "forced": true,
-        "coefficient": 1458.2778
+        "coefficient": 2534.2286
       }
     ],
-    "groups": ["gla", "lot_sf", "year_built", "fb_ag", "garage", "pool", "beds_ag", "hb_ag", "carport", "levels", "fin_bsmt"],
-    "picked_by_mars": ["gla", "lot_sf", "year_built", "fb_ag", "garage", "pool"],
-    "forced_back_in": ["beds_ag", "hb_ag", "carport", "levels", "fin_bsmt"],
-    "rsq": 0.8618,
-    "grsq": 0.8267,
-    "cvrsq": 0.7666,
-    "cvrsq_sd": 0.0514,
+    "groups": ["gla", "lot_sf", "bath_eq", "year_built", "garage", "pool", "beds_ag", "carport", "levels", "fin_bsmt"],
+    "picked_by_mars": ["gla", "lot_sf", "bath_eq", "year_built", "garage", "pool"],
+    "forced_back_in": ["beds_ag", "carport", "levels", "fin_bsmt"],
+    "rsq": 0.8703,
+    "grsq": 0.8373,
+    "cvrsq": 0.7713,
+    "cvrsq_sd": 0.0537,
     "cv_folds": 80,
-    "rmse": 33477,
-    "mae": 25445,
+    "rmse": 33160,
+    "mae": 25184,
     "n_terms": 16,
     "earth_selection": {
-      "rsq": 0.82,
-      "grsq": 0.7912
+      "rsq": 0.8275,
+      "grsq": 0.7968
     },
     "params": {
       "degree": 1,
@@ -408,21 +418,21 @@
       "pmethod": "backward",
       "nfold": 5,
       "ncross": 16,
-      "stratify": true
+      "stratify": true,
+      "half_bath_ratio": 0.5
     },
     "picked_in_half_samples": {
       "time": 1,
       "lot_sf": 1,
-      "beds_ag": 0.08,
-      "fb_ag": 0.995,
-      "hb_ag": 0.3,
+      "beds_ag": 0.015,
+      "bath_eq": 0.995,
       "gla": 1,
-      "garage": 0.655,
+      "garage": 0.7,
       "carport": 0.03,
-      "pool": 0.435,
-      "year_built": 0.995,
-      "levels": 0.08,
-      "fin_bsmt": 0.01
+      "pool": 0.385,
+      "year_built": 1,
+      "levels": 0.085,
+      "fin_bsmt": 0.005
     }
   },
   "location_effects": {},
@@ -431,47 +441,55 @@
       "feature": "lot_sf",
       "from": 5104,
       "to": 20941,
-      "slope_per_unit": 4.01,
+      "slope_per_unit": 4.11,
       "in_model": true,
       "_row": "lot_sf.1"
     },
     {
       "feature": "lot_sf",
       "from": 20941,
-      "to": 94002,
-      "slope_per_unit": 0.97,
+      "to": 30428,
+      "slope_per_unit": 0,
       "in_model": true,
       "_row": "lot_sf.2"
+    },
+    {
+      "feature": "lot_sf",
+      "from": 30428,
+      "to": 42316,
+      "slope_per_unit": 3.35,
+      "in_model": true,
+      "_row": "lot_sf.3"
+    },
+    {
+      "feature": "lot_sf",
+      "from": 42316,
+      "to": 94002,
+      "slope_per_unit": 0.27,
+      "in_model": true,
+      "_row": "lot_sf.4"
     },
     {
       "feature": "beds_ag",
       "from": 2,
       "to": 6,
-      "slope_per_unit": 2395.63,
+      "slope_per_unit": 2855.39,
       "in_model": true,
       "_row": "beds_ag"
     },
     {
       "feature": "fb_ag",
       "from": 1,
-      "to": 2,
-      "slope_per_unit": 0,
-      "in_model": true,
-      "_row": "fb_ag.1"
-    },
-    {
-      "feature": "fb_ag",
-      "from": 2,
       "to": 4,
-      "slope_per_unit": 20766.14,
+      "slope_per_unit": 16386.84,
       "in_model": true,
-      "_row": "fb_ag.2"
+      "_row": "fb_ag"
     },
     {
       "feature": "hb_ag",
       "from": 0,
       "to": 2,
-      "slope_per_unit": 5324.59,
+      "slope_per_unit": 8193.42,
       "in_model": true,
       "_row": "hb_ag"
     },
@@ -479,7 +497,7 @@
       "feature": "gla",
       "from": 1200,
       "to": 1890,
-      "slope_per_unit": 115,
+      "slope_per_unit": 112.62,
       "in_model": true,
       "_row": "gla.1"
     },
@@ -487,7 +505,7 @@
       "feature": "gla",
       "from": 1890,
       "to": 3190,
-      "slope_per_unit": 87.25,
+      "slope_per_unit": 86.81,
       "in_model": true,
       "_row": "gla.2"
     },
@@ -495,7 +513,7 @@
       "feature": "garage",
       "from": 0,
       "to": 3,
-      "slope_per_unit": 7708.64,
+      "slope_per_unit": 7875.78,
       "in_model": true,
       "_row": "garage.1"
     },
@@ -503,7 +521,7 @@
       "feature": "garage",
       "from": 3,
       "to": 10,
-      "slope_per_unit": -4252.61,
+      "slope_per_unit": -4049.41,
       "in_model": true,
       "_row": "garage.2"
     },
@@ -511,7 +529,7 @@
       "feature": "carport",
       "from": 0,
       "to": 2,
-      "slope_per_unit": -4764.24,
+      "slope_per_unit": -4592.32,
       "in_model": true,
       "_row": "carport"
     },
@@ -519,7 +537,7 @@
       "feature": "pool",
       "from": 0,
       "to": 1,
-      "slope_per_unit": 19564.77,
+      "slope_per_unit": 18323.73,
       "in_model": true,
       "_row": "pool"
     }
@@ -530,9 +548,9 @@
       "address": "4024 Winter Park Rd",
       "price_used": 464300,
       "price_time_adjusted": 543603,
-      "model_estimate": 505199,
-      "residual": 38404,
-      "cqa": 8.97,
+      "model_estimate": 519044,
+      "residual": 24559,
+      "cqa": 7.86,
       "in_fit": true,
       "listing_weight": 1,
       "listing_check": "",
@@ -544,9 +562,9 @@
       "address": "4276 Bakersville Rd",
       "price_used": 357400,
       "price_time_adjusted": 420463,
-      "model_estimate": 388126,
-      "residual": 32337,
-      "cqa": 8.58,
+      "model_estimate": 386252,
+      "residual": 34211,
+      "cqa": 8.79,
       "in_fit": true,
       "listing_weight": 1,
       "listing_check": "",
@@ -558,9 +576,9 @@
       "address": "4066 Briar Gate Pl",
       "price_used": 466300,
       "price_time_adjusted": 498701,
-      "model_estimate": 497024,
-      "residual": 1677,
-      "cqa": 5.59,
+      "model_estimate": 498317,
+      "residual": 384,
+      "cqa": 5.41,
       "in_fit": true,
       "listing_weight": 0.5,
       "listing_check": "finished basement with the lower-level rooms left blank and more above-grade rooms than typical (basement rooms probably listed on the main line)",
@@ -572,9 +590,9 @@
       "address": "4099 Fox Hollow Dr",
       "price_used": 309300,
       "price_time_adjusted": 334656,
-      "model_estimate": 332335,
-      "residual": 2321,
-      "cqa": 5.73,
+      "model_estimate": 337388,
+      "residual": -2732,
+      "cqa": 4.98,
       "in_fit": false,
       "listing_weight": 0.5,
       "listing_check": "6 garage spaces where 2 is typical for its size",
@@ -615,51 +633,41 @@
     {
       "comp_mls": "DEMO200008",
       "feature": "lot_sf",
-      "with_comps": -49537.522927136,
-      "without_comps": -49372.2985458648,
-      "change": 165.224381271197,
-      "half_sample_p2.5": -75899.2282046763,
-      "half_sample_p97.5": -30353.9048990574,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200008",
-      "feature": "beds_ag",
-      "with_comps": -2395.633362525,
-      "without_comps": -1964.23026851479,
-      "change": 431.403094010209,
-      "half_sample_p2.5": -8801.84509953917,
-      "half_sample_p97.5": 4126.62524686016,
+      "with_comps": -65640.3519982554,
+      "without_comps": -48936.4339935166,
+      "change": 16703.9180047388,
+      "half_sample_p2.5": -75761.7988653897,
+      "half_sample_p97.5": -31406.7549189351,
       "outside_range": false
     },
     {
       "comp_mls": "DEMO200008",
       "feature": "fb_ag",
-      "with_comps": -20766.1387042897,
-      "without_comps": -20415.1966259315,
-      "change": 350.942078358152,
-      "half_sample_p2.5": -32289.8749502764,
-      "half_sample_p97.5": 0,
+      "with_comps": -16386.8435753505,
+      "without_comps": -15900.0801798526,
+      "change": 486.763395497916,
+      "half_sample_p2.5": -24397.9580824058,
+      "half_sample_p97.5": -10935.6810962566,
       "outside_range": false
     },
     {
       "comp_mls": "DEMO200008",
       "feature": "hb_ag",
-      "with_comps": 5324.59490296938,
-      "without_comps": 5978.69841716871,
-      "change": 654.103514199324,
-      "half_sample_p2.5": -2260.0272016663,
-      "half_sample_p97.5": 18723.2477745562,
+      "with_comps": 8193.42178767527,
+      "without_comps": 7950.04008992631,
+      "change": -243.381697748958,
+      "half_sample_p2.5": 5467.8405481283,
+      "half_sample_p97.5": 12198.9790412029,
       "outside_range": false
     },
     {
       "comp_mls": "DEMO200008",
       "feature": "gla",
-      "with_comps": -16578.4399954767,
-      "without_comps": -16906.5176182778,
-      "change": -328.077622801105,
-      "half_sample_p2.5": -21944.3350298081,
-      "half_sample_p97.5": -13200.9777248534,
+      "with_comps": -16494.7664411,
+      "without_comps": -16979.8944446885,
+      "change": -485.128003588463,
+      "half_sample_p2.5": -25255.9910410196,
+      "half_sample_p97.5": -12527.3936756701,
       "outside_range": false
     },
     {
@@ -695,11 +703,11 @@
     {
       "comp_mls": "DEMO200092",
       "feature": "lot_sf",
-      "with_comps": 29284.102669567,
-      "without_comps": 28909.6176311485,
-      "change": -374.485038418523,
-      "half_sample_p2.5": 19476.1723790231,
-      "half_sample_p97.5": 45462.4212510613,
+      "with_comps": 30047.4009051302,
+      "without_comps": 28646.621440836,
+      "change": -1400.77946429414,
+      "half_sample_p2.5": 19972.6703832729,
+      "half_sample_p97.5": 46823.1701169326,
       "outside_range": false
     },
     {
@@ -715,31 +723,21 @@
     {
       "comp_mls": "DEMO200092",
       "feature": "fb_ag",
-      "with_comps": -20766.1387042897,
-      "without_comps": -20415.1966259315,
-      "change": 350.942078358152,
-      "half_sample_p2.5": -32289.8749502764,
-      "half_sample_p97.5": 0,
+      "with_comps": -16386.8435753505,
+      "without_comps": -15900.0801798526,
+      "change": 486.763395497916,
+      "half_sample_p2.5": -24397.9580824058,
+      "half_sample_p97.5": -10935.6810962566,
       "outside_range": false
     },
     {
       "comp_mls": "DEMO200092",
       "feature": "hb_ag",
-      "with_comps": 5324.59490296938,
-      "without_comps": 5978.69841716871,
-      "change": 654.103514199324,
-      "half_sample_p2.5": -2260.0272016663,
-      "half_sample_p97.5": 18723.2477745562,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200092",
-      "feature": "gla",
-      "with_comps": -8725.4947344614,
-      "without_comps": -8898.16716751462,
-      "change": -172.672433053212,
-      "half_sample_p2.5": -11898.3388412205,
-      "half_sample_p97.5": -6648.33769476053,
+      "with_comps": 8193.42178767527,
+      "without_comps": 7950.04008992631,
+      "change": -243.381697748958,
+      "half_sample_p2.5": 5467.8405481283,
+      "half_sample_p97.5": 12198.9790412029,
       "outside_range": false
     },
     {
@@ -775,31 +773,21 @@
     {
       "comp_mls": "DEMO200022",
       "feature": "lot_sf",
-      "with_comps": 16530.6376305982,
-      "without_comps": 16319.243874128,
-      "change": -211.393756470146,
-      "half_sample_p2.5": 7570.25166227126,
-      "half_sample_p97.5": 25669.2713083592,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200022",
-      "feature": "beds_ag",
-      "with_comps": -4791.26672504999,
-      "without_comps": -3928.46053702958,
-      "change": 862.806188020419,
-      "half_sample_p2.5": -17603.6901990783,
-      "half_sample_p97.5": 9341.38890892728,
+      "with_comps": 16961.5132725307,
+      "without_comps": 16170.7846650705,
+      "change": -790.728607460254,
+      "half_sample_p2.5": 8180.05425218311,
+      "half_sample_p97.5": 26599.164148649,
       "outside_range": false
     },
     {
       "comp_mls": "DEMO200022",
       "feature": "fb_ag",
-      "with_comps": -20766.1387042897,
-      "without_comps": -20415.1966259315,
-      "change": 350.942078358152,
-      "half_sample_p2.5": -32289.8749502764,
-      "half_sample_p97.5": 0,
+      "with_comps": -16386.8435753505,
+      "without_comps": -15900.0801798526,
+      "change": 486.763395497916,
+      "half_sample_p2.5": -24397.9580824058,
+      "half_sample_p97.5": -10935.6810962566,
       "outside_range": false
     },
     {
@@ -815,11 +803,11 @@
     {
       "comp_mls": "DEMO200022",
       "feature": "gla",
-      "with_comps": -80274.5515570449,
-      "without_comps": -81863.1379411345,
-      "change": -1588.58638408955,
-      "half_sample_p2.5": -103596.53509686,
-      "half_sample_p97.5": -60554.3053562352,
+      "with_comps": -79869.3953990108,
+      "without_comps": -82218.4362584917,
+      "change": -2349.04085948099,
+      "half_sample_p2.5": -100054.917411017,
+      "half_sample_p97.5": -61647.7542462147,
       "outside_range": false
     },
     {
@@ -855,21 +843,11 @@
     {
       "comp_mls": "DEMO200033",
       "feature": "lot_sf",
-      "with_comps": 41264.509055106,
-      "without_comps": 40736.8186070431,
-      "change": -527.690448062873,
-      "half_sample_p2.5": 27463.1404426897,
-      "half_sample_p97.5": 73068.4492666151,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200033",
-      "feature": "beds_ag",
-      "with_comps": 2395.633362525,
-      "without_comps": 1964.23026851479,
-      "change": -431.403094010209,
-      "half_sample_p2.5": -3862.92566678308,
-      "half_sample_p97.5": 8801.84509953918,
+      "with_comps": 42340.0798966832,
+      "without_comps": 40366.2281607841,
+      "change": -1973.85173589909,
+      "half_sample_p2.5": 26524.868626353,
+      "half_sample_p97.5": 71544.1202932638,
       "outside_range": false
     },
     {
@@ -895,21 +873,21 @@
     {
       "comp_mls": "DEMO200033",
       "feature": "gla",
-      "with_comps": 27523.4517085773,
-      "without_comps": 27129.6941348614,
-      "change": -393.757573715899,
-      "half_sample_p2.5": 11830.8093797713,
-      "half_sample_p97.5": 34864.8279426834,
+      "with_comps": 27240.2716083576,
+      "without_comps": 27067.5351485835,
+      "change": -172.73645977406,
+      "half_sample_p2.5": 3107.9146411067,
+      "half_sample_p97.5": 33597.6968355407,
       "outside_range": false
     },
     {
       "comp_mls": "DEMO200033",
       "feature": "garage",
-      "with_comps": 5049.19200001142,
-      "without_comps": 5041.31033491919,
-      "change": -7.88166509222629,
-      "half_sample_p2.5": -29198.8160012481,
-      "half_sample_p97.5": 76553.8121387198,
+      "with_comps": 4272.45333684474,
+      "without_comps": 4898.21487628423,
+      "change": 625.761539439492,
+      "half_sample_p2.5": -29576.1607421986,
+      "half_sample_p97.5": 78585.0222590227,
       "outside_range": false
     },
     {
@@ -935,11 +913,11 @@
     {
       "comp_mls": "MANUAL001",
       "feature": "lot_sf",
-      "with_comps": 801.097050186487,
-      "without_comps": 790.852622928423,
-      "change": -10.244427258064,
-      "half_sample_p2.5": 293.85878238189,
-      "half_sample_p97.5": 1358.01447467058,
+      "with_comps": 821.977866369311,
+      "without_comps": 783.658088929996,
+      "change": -38.3197774393145,
+      "half_sample_p2.5": 292.974409967523,
+      "half_sample_p97.5": 1290.87143118497,
       "outside_range": false
     },
     {
@@ -965,11 +943,11 @@
     {
       "comp_mls": "MANUAL001",
       "feature": "gla",
-      "with_comps": -13088.2421016921,
-      "without_comps": -13347.2507512719,
-      "change": -259.008649579819,
-      "half_sample_p2.5": -17324.4750235327,
-      "half_sample_p97.5": -10421.8245196211,
+      "with_comps": -13022.1840324474,
+      "without_comps": -13405.1798247541,
+      "change": -382.995792306683,
+      "half_sample_p2.5": -19728.7571064561,
+      "half_sample_p97.5": -9890.04763868692,
       "outside_range": false
     },
     {
@@ -1005,21 +983,11 @@
     {
       "comp_mls": "MANUAL002",
       "feature": "lot_sf",
-      "with_comps": 23632.3629805014,
-      "without_comps": 23330.1523763885,
-      "change": -302.210604112886,
-      "half_sample_p2.5": 15046.6215070574,
-      "half_sample_p97.5": 36670.1886042787,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "MANUAL002",
-      "feature": "beds_ag",
-      "with_comps": 2395.633362525,
-      "without_comps": 1964.23026851479,
-      "change": -431.403094010209,
-      "half_sample_p2.5": -3862.92566678308,
-      "half_sample_p97.5": 8801.84509953918,
+      "with_comps": 24248.3470578947,
+      "without_comps": 23117.9136234349,
+      "change": -1130.43343445978,
+      "half_sample_p2.5": 16055.5653048072,
+      "half_sample_p97.5": 38080.7072199567,
       "outside_range": false
     },
     {
@@ -1035,41 +1003,41 @@
     {
       "comp_mls": "MANUAL002",
       "feature": "hb_ag",
-      "with_comps": 5324.59490296938,
-      "without_comps": 5978.69841716871,
-      "change": 654.103514199324,
-      "half_sample_p2.5": -2260.0272016663,
-      "half_sample_p97.5": 18723.2477745562,
+      "with_comps": 8193.42178767527,
+      "without_comps": 7950.04008992631,
+      "change": -243.381697748958,
+      "half_sample_p2.5": 5467.8405481283,
+      "half_sample_p97.5": 12198.9790412029,
       "outside_range": false
     },
     {
       "comp_mls": "MANUAL002",
       "feature": "gla",
-      "with_comps": 12215.692628246,
-      "without_comps": 12457.4340345205,
-      "change": 241.741406274497,
-      "half_sample_p2.5": 3669.49314760458,
-      "half_sample_p97.5": 16657.6743777087,
+      "with_comps": 12154.0384302842,
+      "without_comps": 12511.5011697705,
+      "change": 357.462739486236,
+      "half_sample_p2.5": 924.606879734469,
+      "half_sample_p97.5": 15871.7539941715,
       "outside_range": false
     },
     {
       "comp_mls": "MANUAL002",
       "feature": "garage",
-      "with_comps": 7708.64171067536,
-      "without_comps": 7360.98486332371,
-      "change": -347.656847351643,
+      "with_comps": 7875.78137659975,
+      "without_comps": 7542.08392861423,
+      "change": -333.697447985525,
       "half_sample_p2.5": 0,
-      "half_sample_p97.5": 13295.0153050037,
+      "half_sample_p97.5": 13884.6071502278,
       "outside_range": false
     },
     {
       "comp_mls": "MANUAL002",
       "feature": "carport",
-      "with_comps": 4764.24337663128,
-      "without_comps": 4718.33304434076,
-      "change": -45.9103322905248,
-      "half_sample_p2.5": -9961.54642362973,
-      "half_sample_p97.5": 15160.6612842233,
+      "with_comps": 4592.32414758324,
+      "without_comps": 5125.19950112747,
+      "change": 532.875353544228,
+      "half_sample_p2.5": -10407.4335286349,
+      "half_sample_p97.5": 15521.4476069205,
       "outside_range": false
     },
     {
@@ -1083,16 +1051,6 @@
       "outside_range": false
     }
   ],
-  "local_validation": {
-    "gla_band_sf": 320,
-    "batch_n": 60,
-    "batch_gla_range": [1780, 2420],
-    "same_levels": true,
-    "batch_slope_per_sf": 90.61,
-    "batch_slope_se": 22.27,
-    "mars_avg_slope_over_band": 92.02,
-    "verdict": "LOCALLY VALIDATED"
-  },
   "bracketing": [
     {
       "feature": "lot_sf",
@@ -1168,7 +1126,7 @@
     }
   ],
   "interaction_diagnostic": {
-    "terms": ["h(16306-lot_sf)*h(fb_ag-2)", "h(fb_ag-2)*h(2-garage)", "h(lot_sf-20941)*levels", "h(gla-1890)*h(garage-2)"],
+    "terms": ["h(garage-3)*fin_bsmt", "h(lot_sf-20941)*levels", "h(3-garage)*h(1995-year_built)", "h(16261-lot_sf)*bath_eq"],
     "any_retained": true,
     "reading": "Headline model stays additive. A retained GLA x year_built or GLA x levels term means $/sf differs by cohort."
   },
@@ -1182,7 +1140,7 @@
       "lms": 20300606
     },
     "data_sha256": "d00a66ead9636246832d37af7419e63ee473315915ed5a754126ee1bbfda0353",
-    "config_sha256": "7578d1c32e1e0538d0107097d72971fcc767f286684704e789e41717720b2906",
+    "config_sha256": "139e7f3663ebdb959270c571d5fad4e8f3ca29a1ae1220bf577f0d10e32ed61b",
     "deterministic": ["listing weights", "time index fit (IRLS, GCV pruning of the bends)", "MARS selection (GCV backward pruning) and the weighted refit", "segments", "conditional and HC1 SEs", "leave-comps-out refit"],
     "seed_dependent": ["CVRSq (fold assignment)", "half-sample ranges (adjustment model and time index)", "Theil-Sen pair sampling", "LMS"]
   }

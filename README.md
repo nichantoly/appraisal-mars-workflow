@@ -1,4 +1,4 @@
-# MARS / Regression Adjustment Support (v2.3.1)
+# MARS / Regression Adjustment Support (v2.5.0)
 
 Adjustment support for residential sales-comparison grids, pulled from your own MLS export. It prices the lines an appraiser actually adjusts: site (in dollars per square foot of lot), bedrooms, full baths and half baths (above grade), GLA, garage spaces, carport spaces and pool, plus a percent market-conditions (time) line from a quality-adjusted index built on every sale in the export. MARS (multivariate adaptive regression splines, the R `earth` package) finds where each curve bends. Built for litigation work, including divorce assignments with retrospective effective dates.
 
@@ -12,6 +12,29 @@ Two ways to run it. They give the same numbers to the cent:
 The output is adjustment **support** only. It never produces an indicated value, a reconciled value or an opinion of value. The licensed appraiser selects every final adjustment.
 
 ---
+
+## What changed in v2.5: the appraiser's grid rules
+
+| # | v2.5 behavior | Why it matters |
+|---|---|---|
+| 38 | **A GLA difference of 100 sf or less gets no GLA adjustment** (`gla_no_adjust_sf`, 100). The GLA line reads NOT ADJUSTED with the difference. More than 100 sf apart, GLA is adjusted. | The appraiser's grid rule: a difference that small sits inside the gap between tax-record GLA (from the original plans) and an ANSI measurement. For the model it is a hard line: 100 sf is not adjusted, 101 sf is. |
+| 39 | **Bedrooms follow GLA** (`bedroom_gla_rule`). At 100 sf or less, the bedroom line is adjusted whenever the counts differ, either way. More than 100 sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way: a bigger comp with fewer bedrooms, or a smaller comp with more. The same way (bigger with more, smaller with fewer), the bedroom line reads NOT ADJUSTED. | A bigger house with an extra bedroom is mostly the same space counted twice: the GLA adjustment already pays for the room. A smaller comp with an extra bedroom has utility the GLA line does not capture, so it gets both lines: up for GLA, down for the bedroom. |
+| 40 | **Bath lines are always adjusted on their own**, never dropped because of the bedroom or GLA lines. | Matches the appraiser's grid: a bigger comp short a bedroom and a bath gets the bedroom, bath and GLA lines. |
+| 41 | **The rules change grid lines only, never the model.** A NOT ADJUSTED line has no model amount and no range; its grid entry is $0. With `gla_no_adjust_sf: null` every line comes back exactly as v2.4 priced it. | On the demo market and the five synthetic markets, 217 of 238 grid lines are identical to v2.4 to the cent; the other 21 are the lines the rules leave out. |
+| 42 | **The printed report drops the grid page, the per-comp line detail appendix and the GLA local validation check.** The grid, with every line's status, stays on the page and in the grid CSV; the per-comp detail stays on the page. | Dropped at the appraiser's request. |
+
+The rules read the comp's GLA and bedroom count as they appear on the grid: the export's GLA (an analysis pull with assessor GLA switched on gives the tax-record figure) or the verified comps.csv row. Total room count plays no part.
+
+## What changed in v2.4: bathrooms and the SUPPORTED label
+
+| # | v2.4 behavior | Why it matters |
+|---|---|---|
+| 34 | **Bathrooms are one count in the model**: full baths plus half of each half bath (`half_bath_ratio`, 0.5), above grade, as a straight line. The full-bath line is that per-bath rate times the full-bath difference; the half-bath line is half the rate times the half-bath difference. The grid still shows both lines. | A half bath is half a full bath: half the fixtures, and builder option pricing runs about 2 to 1 (a lower-level half bath at $8,000 where a full bath is $16,000). The regression could not separate them: on the 16 test markets v2.3.1 missed the half-bath amount by 57% (median) with ranges 2.4 times the true amount; v2.4 misses by 11% with ranges at 76%. Set `half_bath_ratio` to `null` to price them separately again. |
+| 35 | **Room counts are straight lines** (`linear_only`: bedrooms, carports and the bathroom count). Garage keeps its curve. | With only 3 or 4 values, MARS put bends the data could not place: on the demo market 1 to 2 full baths read $0 and 2 to 3 read $20,766 against a true $14,000. Bedrooms: median miss 59% to 29%, and no bedroom or bath line reads $0 on a real difference. A 3rd garage space really is worth less than the 1st, so garage keeps its bends (forced straight, its range held the truth on 9 of 30 lines instead of 29). |
+| 36 | **SUPPORTED needs the half-sample range clear of $0**, as well as the same sign in at least 90% of the refits. Otherwise the line reads SUPPORTED, SIZE VARIABLE (60% or more) or UNSTABLE. | v2.3.1 could print SUPPORTED next to a range that ran to $0 (on the 16 test markets: 4 of 12 SUPPORTED full-bath lines, 6 of 9 half-bath lines, 8 of 8 bedroom lines). Now a SUPPORTED line's own range never contains $0. |
+| 37 | **Room-count release gate** (`tests/synthetic/bath_lines.js`, run by `run_coverage.sh`): fails if any bedroom or bath line reads $0 on a real difference, if any SUPPORTED line has a range that reaches $0, if the half-bath rate is not the set share of the full-bath rate, or if the full-bath, half-bath or bedroom miss gets worse than v2.4's. v2.3.1 fails it on 11 counts. | Locks the fix in: no later change can bring the bath problem back without the test saying so. |
+
+Unchanged: the time index, cleaning, listing weights and the data SHA-256 still use full and half baths as recorded, so a v2.3.1 rerun and a v2.4 rerun of the same export give the same exclusions, time lines and fingerprint. With `half_bath_ratio: null` and `linear_only: []`, v2.4 reproduces v2.3.1 to the cent on every case tested; only status labels change, and only where the half-sample range reaches $0.
 
 ## What changed in v2.3.1: first field run
 
@@ -75,14 +98,29 @@ v1.2 got gross living area roughly right and most other lines wrong. An audit ag
 ## Validation
 
 * **Engine.** The JavaScript MARS engine reproduces R `earth` (forward pass, knot search, `leaps` backward pruning) on 71 of 71 test fits: 11 fixed cases, including a 1,488-sale fit on earthUI's demo file, and 60 random configurations. Coefficients agree to within 1e-10, relative.
-* **Full workup.** On ten test cases the browser and the R script produce the same exclusions, the same data SHA-256, the same listing and price weights, the same CVRSq, the same time index (bends, monthly and yearly tables, FHFA comparison), the same local validation, the same run notes word for word, and the same amount, standard errors, half-sample range, status, review flag and leave-comps-out amount on every grid line: 336 grid lines, 17,573 values compared. The cases: a real 244-sale Bright export on the contract clock, and on the closing clock with a comp file from Spark; a real 1,027-sale six-year Bright export from zip 22406 run three ways (current date with similarity ranges and the Stafford FHFA series; a retrospective date with a quarterly FHFA series and a 3-month bend grid; cut at January 1 so the effective year has no sales yet); the v2.3 synthetic demo market with a lumped-basement comp, a garage-abuse comp and two hand-entered comps, one with a blank bedroom count; the v2.2 demo market; a stale data window; the v1.2 example file with location turned on; and a thin market cut from the 22406 export (homes of 3,700 sf and up, 80 clean sales) run with 20 half-samples so the OUTSIDE ITS RANGE flag fires.
-* **Uncertainty, with realtor-style listing errors.** Sixteen synthetic markets (420 sales each, four price paths) built from true above-grade counts, with the errors realtors make mixed into what the listing records: 22% of finished basements leave the lower-level section blank and put those rooms on the main line, 3% of listings add 3 to 8 garage spaces, 1% add 3 bedrooms, 8% of houses are dated and 8% redone, plus REO and short sales and a 10x price typo. On 320 grid lines the half-sample range held the true amount 308 times (96%); the conditional ±1.96 SE interval 205 times (64%). Every line rated SUPPORTED (220) had the right sign, and 57 of 63 rated SUPPORTED, SIZE VARIABLE. By line: time 48 of 52, site 64 of 64, bedrooms 36 of 37, full baths 34 of 36, half baths 23 of 25, GLA 62 of 64, garage 29 of 30, carport 5 of 5, pool 7 of 7. With the weights switched off the range held the truth 95% of the time and the median miss grew on 8 of the 9 line types. (The synthetic markets give a finished basement no value, so the basement control is pure noise in this test; it cost nothing in coverage.)
+* **Full workup (v2.5).** On 13 runs, the demo market and five synthetic markets (one with location on and the contract clock, one with a GLA pool range and a 3-month bend grid, one where a half bath is worth less than half a full bath, one thin 160-sale market) each run with the v2.5 defaults and in legacy mode, plus the grid-rules case below, the browser and the R script produce the same exclusions, data SHA-256, listing and price weights, CVRSq, time index, grid rules, run notes word for word, and the same amount, standard errors, half-sample range, status, review flag and leave-comps-out amount on every grid line: 584 grid lines, 29,392 values compared. Legacy mode (`half_bath_ratio: null`, `linear_only: []`, `gla_no_adjust_sf: null`) reproduces v2.3.1 on the same six markets: every amount, standard error, range, flag, run note and output table identical; only status labels moved, from SUPPORTED to SUPPORTED, SIZE VARIABLE, where the half-sample range reached $0 (19 of the lines). (v2.3.1 was also checked against real Bright exports, a 244-sale and a 1,027-sale file from zip 22406, which are not in this repository; v2.4 and v2.5 have not been rerun on those.)
+* **Grid rules** (`tests/grid_rules_test.js`, 179 checks). Twelve comps around the demo subject (2,100 sf, 4 bedrooms, 2.1 baths) cover each case: bigger with fewer bedrooms, bigger with more, smaller with more, smaller with fewer, 50 and 80 sf apart, exactly 100 sf, 101 sf, the same GLA, the same bedrooms, two extra bedrooms and a missing GLA. Every GLA and bedroom line reads what the rules say, no bath line is ever touched, and with the rules off every other line keeps the same amount, range, status and flag.
+* **Uncertainty, with realtor-style listing errors.** Sixteen synthetic markets (420 sales each, four price paths) built from true above-grade counts, with the errors realtors make mixed into what the listing records: 22% of finished basements leave the lower-level section blank and put those rooms on the main line, 3% of listings add 3 to 8 garage spaces, 1% add 3 bedrooms, 8% of houses are dated and 8% redone, plus REO and short sales and a 10x price typo. On 320 grid lines (v2.4, unchanged in v2.5: these tests score the model with the grid rules off, since the rules only blank lines) the half-sample range held the true amount 308 times (96%); the conditional ±1.96 SE interval 232 times (73%). Every line rated SUPPORTED (253) had the right sign, and 49 of 55 rated SUPPORTED, SIZE VARIABLE. By line: time 48 of 52, site 64 of 64, bedrooms 37 of 37, full baths 34 of 36, half baths 23 of 25, GLA 61 of 64, garage 29 of 30, carport 5 of 5, pool 7 of 7. With the weights switched off the range held the truth 94% of the time and the median miss grew on 6 of the 9 line types. (The synthetic markets give a finished basement no value, so the basement control is pure noise in this test; it cost nothing in coverage.)
+
+* **Room-count lines, v2.3.1 to v2.4** (`tests/synthetic/bath_lines.js`, same 16 markets; miss and range width as a share of the true amount):
+
+  | Line | v2.3.1 median miss | v2.4 median miss | v2.3.1 range width | v2.4 range width | $0 on a real difference (v2.3.1 / v2.4) | SUPPORTED with a range reaching $0 (v2.3.1 / v2.4) |
+  |---|---|---|---|---|---|---|
+  | Full baths | 24% | 20% | 151% | 76% | 6 / 0 | 4 / 0 |
+  | Half baths | 57% | 11% | 243% | 76% | 4 / 0 | 6 / 0 |
+  | Bedrooms | 59% | 29% | 197% | 153% | 11 / 0 | 8 / 0 |
+  | Garage (curve kept) | 28% | 27% | 160% | 156% | 2 / 3 | 5 / 0 |
+
+  The synthetic markets price a half bath at exactly half a full bath, which is the appraiser's standard this version adopts. In a test market built with a half bath at 29% of a full bath, the pooled count still printed SUPPORTED on every comp and missed the truth on 39 of 91: the 0.5 ratio is a stated appraiser standard, not something the regression proves.
+
+* **Release gates.** Before any change ships: `node tests/compare_r_js.js` matches on every case folder, `tests/synthetic/run_coverage.sh` passes (the room-count gate and the grid-rules test exit 1 on a failure), and a frozen real export reproduces its locked outputs unless the change is meant to move them and says so.
 
 Check it yourself. `examples/` holds the synthetic demo market, its inputs and the R output (`examples/expected_output/`); `examples/truth.json` holds the true values it was built from.
 
 ```
 Rscript R/mars_adjustment_support.R examples/sales.csv examples/subject.csv examples/comps.txt,examples/comps.csv examples/out examples/cfg.json
 node tests/compare_r_js.js examples out
+node tests/grid_rules_test.js
 tests/synthetic/run_coverage.sh
 ```
 
@@ -139,7 +177,7 @@ Pass `comps.txt,comps.csv` to combine MLS numbers with verified comp rows.
 
 Older files still load: `ag_baths` is split into full and half baths, and `lot_ac` is converted to square feet. In the standard schema a blank is unknown; enter 0 for none.
 
-**subject.csv**: one row with `effective_date` (required) and the same feature columns, `subject_is_new` (1 keeps new-construction sales) and optional `gla_band` for the local validation check.
+**subject.csv**: one row with `effective_date` (required) and the same feature columns, `subject_is_new` (1 keeps new-construction sales).
 
 **comps.txt**: one MLS number per line. **comps.csv**: full rows for comps that are not in the export or that you verified.
 
@@ -152,6 +190,10 @@ Older files still load: `ag_baths` is split into full and half baths, and `lot_a
 | `exclude_after_effective` | `true` | Only sales closed on or before the effective date |
 | `features` | lot_sf, beds_ag, fb_ag, hb_ag, gla, garage, carport, pool | Priced lines, in grid order |
 | `controls` | year_built, levels, fin_bsmt | Background controls: in the model, never on the grid |
+| `half_bath_ratio` | `0.5` | Bathrooms enter the model as one count, full + ratio x half; the half-bath line is ratio x the full-bath rate. `null` prices full and half baths separately (v2.3) |
+| `linear_only` | beds_ag, fb_ag, hb_ag, carport | Straight lines, no bends (the pooled bathroom count is always straight) |
+| `gla_no_adjust_sf` | `100` | Grid rule: a GLA difference of this many sf or less is not adjusted. `null` turns the grid rules off |
+| `bedroom_gla_rule` | `true` | Grid rule: beyond `gla_no_adjust_sf`, the bedroom line is adjusted only when it runs opposite to GLA |
 | `min_vary` | `10` | Pool sales that must differ from the most common value to price a line |
 | `count_weight_cut` | `2` | A count more than this from typical for the sale's size gets weight cut/distance |
 | `lumped_weight` | `0.5` | Extra weight factor for a finished basement with blank lower-level rooms and more main-line rooms than typical |
@@ -183,13 +225,15 @@ Example (the 22406 test run):
 
 ## Outputs (R)
 
-`comp_grid.csv` (one row per comp and line: amount, conditional and HC1 SEs, half-sample range and sign counts, knot and extrapolation flags, segment math, status, review flag, percent of price for the time line, leave-comps-out amount for the feature lines), `listing_weights.csv` (every sale that counts for less, with its weight and the reason), `time_index.csv` (the index by month, with its half-sample range), `time_years.csv` (yearly medians as pulled, new-construction share, and the index by year), `fhfa_check.csv` (when an FHFA series is given), `comp_influence.csv`, `segments.csv`, `battery.csv`, `exclusions.csv` (cleaning exclusions, price-screen exclusions, and sales outside the adjustment-pool ranges, which still feed the time index), `repeat_sales.csv`, `model_data.csv` (with each sale's time factor, time-adjusted price, listing weight, price weight and combined weight), `results.json`, `workfile_note.txt`. The browser page shows the same content, copies it to the clipboard and prints it as a report.
+`comp_grid.csv` (one row per comp and line, full and half baths as separate lines; a line the grid rules leave out has a blank amount and the status NOT ADJUSTED: amount, conditional and HC1 SEs, half-sample range and sign counts, knot and extrapolation flags, segment math, status, review flag, percent of price for the time line, leave-comps-out amount for the feature lines), `listing_weights.csv` (every sale that counts for less, with its weight and the reason), `time_index.csv` (the index by month, with its half-sample range), `time_years.csv` (yearly medians as pulled, new-construction share, and the index by year), `fhfa_check.csv` (when an FHFA series is given), `comp_influence.csv`, `segments.csv`, `battery.csv` (one bathroom row, per full bath, when bathrooms are pooled), `exclusions.csv` (cleaning exclusions, price-screen exclusions, and sales outside the adjustment-pool ranges, which still feed the time index), `repeat_sales.csv`, `model_data.csv` (with the pooled bathroom count `bath_eq`, each sale's time factor, time-adjusted price, listing weight, price weight and combined weight), `results.json`, `workfile_note.txt`. The browser page shows the same content, copies it to the clipboard and prints it as a report.
 
 ## Reading a grid line
 
 * **Time line:** the comp's price times the index change from its sale date to the effective date. A comp sold in a flat stretch gets $0 (NO MODEL DIFFERENCE) with its range still shown. Segment math lists each stretch of the index the comp's period crosses, in percent per month. In the browser grid you can type a percent (8%) or dollars.
+* Bath lines: the pooled per-bath rate times the full-bath difference, and half that rate times the half-bath difference. The half-bath line is never estimated on its own.
+* **NOT ADJUSTED**: the grid rules leave the line out, and the status says why: a GLA difference of 100 sf or less, or a bedroom difference that runs the same way as a GLA difference of more than 100 sf (the GLA adjustment covers it). The grid entry is $0; there is no model amount or range to test. Bath lines are never NOT ADJUSTED.
 * Feature lines: g(subject) minus g(comp) for that variable on time-adjusted prices, the standard grid direction, per sf of site, per bedroom, per bath, per sf of GLA, per garage or carport space, per pool. Knot safe: a line that crosses a knot is the sum of its segments, and the segment math is shown.
-* **SUPPORTED**: same sign in at least 90% of the half-sample refits. **SUPPORTED, SIZE VARIABLE**: at least 60%. **UNSTABLE**: under 60%. **NOT ENOUGH DATA**: fewer than 10 pool sales differ from the most common value (subject and comp alike read NO MODEL DIFFERENCE instead). Nothing is filled in.
+* **SUPPORTED**: same sign in at least 90% of the half-sample refits and a half-sample range that stays clear of $0. **SUPPORTED, SIZE VARIABLE**: at least 60%, or 90% with a range that reaches $0. **UNSTABLE**: under 60%. **NOT ENOUGH DATA**: fewer than 10 pool sales differ from the most common value (subject and comp alike read NO MODEL DIFFERENCE instead). Nothing is filled in.
 * **OUTSIDE MODELED DATA RANGE**: the comp or subject sits beyond the modeled sales; the line is an extrapolation. **REVERSED SEGMENT**: a segment runs against the normal market direction (more GLA, site, rooms, garage and so on adding value). **FHFA CHECK**: FHFA's change over the comp's FHFA periods falls outside this index's half-sample range over the same periods. **COMP INFLUENCE**: with the report comps left out of the fit, the line moves outside its range. **OUTSIDE ITS RANGE**: the full-data amount falls outside its own half-sample range; the refits on half the sales do not reproduce it, so treat it as unsupported. A comp whose own listing fails the listing check is named in the run notes and the comp check. The amounts are never changed by a flag.
 
 ## Divorce and other retrospective assignments
@@ -209,7 +253,7 @@ Have your E&O carrier or an appraisal attorney review this block once before ado
 Ask the assistant to run the R script, not to estimate from the data:
 
 ```
-Run R/mars_adjustment_support.R (v2.3.1) from this repository on my files with the default
+Run R/mars_adjustment_support.R (v2.5.0) from this repository on my files with the default
 settings unless I say otherwise: sales.csv (my MLS export), subject.csv (effective date
 and subject features), comps.txt. Do not change the code and do not impute anything.
 Report comp_grid.csv line by line with the amount, half-sample range and status, list every
@@ -231,4 +275,4 @@ Never produce an indicated, reconciled or opinion-of-value figure.
 
 MARS: J. H. Friedman, "Multivariate Adaptive Regression Splines," *Annals of Statistics* 19(1), 1991. The `earth` R package by S. Milborrow, from whose source the JavaScript engine was reimplemented. Parameter recipe, the value-contribution adjustment convention and the CQA rank follow W. Craytor's open-source earthUI.
 
-*MARS / Regression Adjustment Support v2.3.1. MIT License.*
+*MARS / Regression Adjustment Support v2.5.0. MIT License.*

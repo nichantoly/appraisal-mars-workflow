@@ -1,4 +1,4 @@
-// R reference (v2.3) vs browser engine on one case folder.
+// R reference (v2.5) vs browser engine on one case folder.
 //   node tests/compare_r_js.js <case_dir> [out_subdir]
 //   e.g. Rscript R/mars_adjustment_support.R examples/sales.csv examples/subject.csv examples/comps.txt,examples/comps.csv examples/out examples/cfg.json
 //        node tests/compare_r_js.js examples out
@@ -33,7 +33,8 @@ const near = (r, j, tol) => { checked++; const a = num(r); if (isNaN(a)) return 
       pool_ranges: 'poolRanges', time_knot_months: 'timeKnotMonths', time_min_side: 'timeMinSide', time_season: 'timeSeason', time_screen_ratio: 'timeScreenRatio',
       leave_comps_out: 'leaveCompsOut', location_min_n: 'locationMinN', exclude_after_effective: 'excludeAfterEffective', exclude_flip_purchases: 'excludeFlips',
       exclude_unexposed: 'excludeUnexposed', time_gap_days: 'timeGapDays', penalty: 'penalty', min_vary: 'minVary', count_weight_cut: 'countWeightCut',
-      lumped_weight: 'lumpedWeight', huber_k: 'huberK' };
+      lumped_weight: 'lumpedWeight', huber_k: 'huberK', half_bath_ratio: 'halfBathRatio', linear_only: 'linearOnly',
+      gla_no_adjust_sf: 'glaNoAdjustSf', bedroom_gla_rule: 'bedroomGlaRule' };
     Object.keys(c).forEach(k => { if (key[k]) opts[key[k]] = c[k]; });
     if (opts.poolRanges) Object.keys(opts.poolRanges).forEach(f => { opts.poolRanges[f] = opts.poolRanges[f].map(v => v === null ? NaN : v); });
     if (c.fhfa) opts.fhfa = { label: c.fhfa.label, values: c.fhfa.values || A.parseIndexSeries(rd(c.fhfa.csv)).values };
@@ -55,16 +56,17 @@ const near = (r, j, tol) => { checked++; const a = num(r); if (isNaN(a)) return 
   const rPicked = [].concat(rj.model.picked_by_mars || []).join(), jPicked = res.model.picked.join();
   if (rPicked !== jPicked) fail('picked by MARS', rPicked, jPicked);
   if (rj.data.n_market !== res.data.nMarket || rj.data.n_modeled !== res.data.n) fail('pool sizes', rj.data.n_market, rj.data.n_modeled, res.data.nMarket, res.data.n);
-  const rElig = [].concat(rj.variables.priced_in_model || []).join(), jElig = res.features.filter(f => res.eligible.includes(f)).join();
+  const rElig = [].concat(rj.variables.priced_in_model || []).join(), jElig = (res.pricedInModel || res.features.filter(f => res.eligible.includes(f))).join();
   if (rElig !== jElig) fail('priced in model', rElig, jElig);
   if ([].concat(rj.variables.background_controls || []).join() !== res.controls.join()) fail('controls', rj.variables.background_controls, res.controls);
   if (rj.weights.listing_downweighted !== res.weights.nListing) fail('listing weights count', rj.weights.listing_downweighted, res.weights.nListing);
   if (rj.weights.model_price_downweighted !== res.weights.nPrice) fail('model Huber count', rj.weights.model_price_downweighted, res.weights.nPrice);
-  // v2.3.1: local validation verdict and slope, the half-sample bend rule, and every run note word for word
-  const rl = rj.local_validation || {}, jl = res.localVal || {};
-  if ((rl.verdict || '') !== (jl.verdict || '')) fail('local validation verdict', rl.verdict, jl.verdict);
-  if (rl.batch_n !== undefined && rl.batch_n !== jl.n) fail('local validation n', rl.batch_n, jl.n);
-  if (rl.batch_slope_per_sf !== undefined && !near(rl.batch_slope_per_sf, jl.slope, 0.006)) fail('local validation slope', rl.batch_slope_per_sf, jl.slope);
+  // v2.5: the grid rules as run (the R output has no local validation block any more), the half-sample bend rule, and every run note word for word
+  if (rj.local_validation !== undefined || res.localVal !== undefined) fail('local validation still reported', !!rj.local_validation, !!res.localVal);
+  const rr = rj.variables.grid_rules || {}, jr = res.gridRules || {};
+  if (!!rr.on !== !!jr.on) fail('grid rules on', rr.on, jr.on);
+  if ((rr.gla_no_adjust_sf === undefined ? null : rr.gla_no_adjust_sf) !== (jr.glaNoAdjustSf === undefined ? null : jr.glaNoAdjustSf)) fail('grid rules sf', rr.gla_no_adjust_sf, jr.glaNoAdjustSf);
+  if (!!rr.bedroom_gla_rule !== !!jr.bedroomGlaRule) fail('grid rules bedrooms', rr.bedroom_gla_rule, jr.bedroomGlaRule);
   if ((rj.time_index.min_side_half_samples === undefined ? null : rj.time_index.min_side_half_samples) !== (res.time.minSideHalf === undefined ? null : res.time.minSideHalf))
     fail('half-sample bend rule', rj.time_index.min_side_half_samples, res.time.minSideHalf);
   // the listing-weights note names where each surface keeps the list; everything else must match word for word
