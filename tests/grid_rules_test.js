@@ -43,7 +43,7 @@ const EXPECT = {   // [GLA line, bedroom line]: 'adj' = priced by the model, 'sa
   const line = (res, id, key) => { const ci = res.comps.findIndex(c => c.mls_id === id); return res.grid.find(L => L.comp === ci && L.key === key); };
   const isModel = s => /^(SUPPORTED|DIRECTIONAL|UNSTABLE|DIRECTION NOT RESOLVED)/.test(s);
 
-  ok(on.version === '2.5.2', 'engine version', on.version);
+  ok(on.version === '2.5.3', 'engine version', on.version);
   ok(on.gridRules.on === true && on.gridRules.glaNoAdjustSf === 100 && on.gridRules.bedroomGlaRule === true, 'grid rules on by default', JSON.stringify(on.gridRules));
   ok(off.gridRules.on === false, 'grid rules off with glaNoAdjustSf null', JSON.stringify(off.gridRules));
   ok(on.notes.some(t => /^Grid rules: a GLA difference of 100 sf or less gets no GLA adjustment\./.test(t)), 'grid rules run note');

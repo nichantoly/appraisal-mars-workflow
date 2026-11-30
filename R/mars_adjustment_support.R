@@ -135,7 +135,7 @@
 # =============================================================================
 
 suppressMessages({ library(earth); library(jsonlite) })
-ENGINE_VERSION <- "2.5.2"
+ENGINE_VERSION <- "2.5.3"
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) stop("Usage: Rscript mars_adjustment_support.R sales.csv subject.csv comps.txt[,comps.csv] out_dir [config.json]")
@@ -153,6 +153,7 @@ cfg <- list(
   trim_contract_edge = TRUE,          # contract clock only: drop contracts dated before the first closing in the file
   exclude_after_effective = TRUE,     # retrospective work: only sales closed by the date
   cutoff_basis = "close",             # "close" (closed on or before) or "contract"
+  property_type = "auto",             # "auto", "detached", "attached", "condo"
   features = c("lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"),   # priced, in grid order
   controls = c("year_built", "levels", "fin_bsmt"),   # background controls: in the model, never on the grid
   half_bath_ratio = 0.5,              # bathrooms are one count: full + half_bath_ratio x half (null = price them separately)
@@ -304,7 +305,9 @@ map_bright <- function(r) {
   praw <- trimws(as.character(g("Pool"))); praw[is.na(praw)] <- ""
   pool <- if (hasc("Pool")) as.integer(grepl("yes - personal", tolower(praw)) | praw == "1" | toupper(praw) %in% c("TRUE", "Y")) else rep(NA_integer_, nrow(r))
   eu_cols <- c("Structure Type", "Unit/Building Type", "Townhouse Type", "End Unit", "end_unit")
-  end_unit <- if (any(hasc(eu_cols))) parse_end_unit(gfirst(eu_cols)) else rep(NA_integer_, nrow(r))
+  st_raw <- if (any(hasc(eu_cols))) trimws(as.character(gfirst(eu_cols))) else rep("", nrow(r))
+  st_raw[is.na(st_raw)] <- ""
+  end_unit <- if (any(hasc(eu_cols))) parse_end_unit(st_raw) else rep(NA_integer_, nrow(r))
   carport <- if (hasc("Attached Carport - # of Spaces") || hasc("Detached Carport - # of Spaces"))
     zero_if_blank(g("Attached Carport - # of Spaces")) + zero_if_blank(g("Detached Carport - # of Spaces")) else rep(NA_real_, nrow(r))
   bfs <- to_num(g("Below Grade Finished SQFT")); bty <- tolower(as.character(g("Basement Type"))); bty[is.na(bty)] <- ""
@@ -317,7 +320,7 @@ map_bright <- function(r) {
     sale_price = to_num(g("Close Price")),
     contract_date = as.character(g("Agreement of Sale/Signed Lease Date")),
     sale_date = as.character(g("Close Date")),
-    gla = to_num(g("Above Grade Finished SQFT")), beds_ag = beds, fb_ag = fb, hb_ag = hb, garage = gar, carport = carport, pool = pool, end_unit = end_unit, lot_sf = lot,
+    gla = to_num(g("Above Grade Finished SQFT")), beds_ag = beds, fb_ag = fb, hb_ag = hb, garage = gar, carport = carport, pool = pool, end_unit = end_unit, structure_type = st_raw, lot_sf = lot,
     year_built = to_num(g("Year Built")), levels = to_num(g("Levels/Stories")), fin_bsmt = fin_b, ll_blank = ll_blank,
     zip = as.character(g("Zip Code")),
     subdivision = toupper(trimws(as.character(g("Legal Subdivision")))),
@@ -402,16 +405,32 @@ if (!date_col %in% names(sales) || all(blank(sales[[date_col]]))) {
   date_col <- "sale_date"
 }
 date_label <- if (date_col == "contract_date") "contract date" else "closing date"
-present <- function(f) f %in% names(sales) && any(!is.na(suppressWarnings(as.numeric(sales[[f]]))))
-req_features <- cfg$features
-# Auto-include end_unit on townhouse exports when Structure Type / end_unit marks End vs Interior and caller didn't override features
-if (!("features" %in% names(user_cfg)) && !("end_unit" %in% req_features) && present("end_unit")) {
-  lot_at <- match("lot_sf", req_features)
-  req_features <- if (!is.na(lot_at)) append(req_features, "end_unit", after = lot_at) else c("end_unit", req_features)
+PROPERTY_PRESETS <- list(
+  detached = list(features = c("lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"),
+                  controls = c("year_built", "levels", "fin_bsmt")),
+  attached = list(features = c("lot_sf", "end_unit", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"),
+                  controls = c("year_built", "levels", "fin_bsmt")),
+  condo    = list(features = c("beds_ag", "fb_ag", "hb_ag", "gla", "garage"),
+                  controls = c("year_built"))
+)
+detect_property_type <- function(df) {
+  n <- nrow(df); if (n == 0L) return("detached")
+  n_end <- if ("end_unit" %in% names(df)) sum(!is.na(suppressWarnings(as.numeric(df$end_unit)))) else 0L
+  st <- if ("structure_type" %in% names(df)) tolower(trimws(as.character(df$structure_type))) else rep("", n)
+  st[is.na(st)] <- ""
+  n_condo <- sum(grepl("\\b(unit/flat|apartment|penthouse|condo|condominium|co-?op|flat)\\b", st))
+  if (n_condo >= 0.5 * n) return("condo")
+  if (n_end >= 0.5 * n) return("attached")
+  "detached"
 }
+present <- function(f) f %in% names(sales) && any(!is.na(suppressWarnings(as.numeric(sales[[f]]))))
+p_type <- if (!is.null(cfg$property_type) && as.character(cfg$property_type) %in% names(PROPERTY_PRESETS)) as.character(cfg$property_type) else detect_property_type(sales)
+preset <- PROPERTY_PRESETS[[p_type]]
+req_features <- if ("features" %in% names(user_cfg)) cfg$features else preset$features
+req_controls <- if ("controls" %in% names(user_cfg)) cfg$controls else preset$controls
 features <- req_features[vapply(req_features, present, logical(1))]
 for (f in setdiff(req_features, features)) note("Not in this file, so not priced: %s.", label_of(f))
-controls <- setdiff(cfg$controls, features); controls <- controls[vapply(controls, present, logical(1))]
+controls <- setdiff(req_controls, features); controls <- controls[vapply(controls, present, logical(1))]
 # data_vars: the fields as recorded (cleaning, listing check, time index, data fingerprint).
 # model_vars: the adjustment model's columns. With half_bath_ratio set, full and half baths enter
 # that model as one count, bath_eq = full + ratio x half, so a half bath is priced at ratio x a full bath.
@@ -469,7 +488,7 @@ if (date_col == "contract_date" && isTRUE(cfg$trim_contract_edge) && "sale_date"
          "contract dated before the first closing in the file (only slow closings visible for that period)") }
 }
 mark(!is.na(sales$gla) & sales$gla <= 0, "impossible GLA")
-if ("lot_sf" %in% names(sales)) mark(!is.na(sales$lot_sf) & sales$lot_sf <= 0, "impossible site size")
+if ("lot_sf" %in% data_vars && "lot_sf" %in% names(sales)) mark(!is.na(sales$lot_sf) & sales$lot_sf <= 0, "impossible site size")
 mark(!is.na(yb_all) & (yb_all < 1700 | yb_all > 2100), "impossible year built")
 for (f in data_vars) mark(is.na(sales[[f]]), sprintf("unknown %s (left blank on a property where blank is not 'none')", tolower(label_of(f))))
 loc_var <- if (is.null(cfg$location) || cfg$location == "" || !cfg$location %in% names(sales) || all(blank(sales[[cfg$location]]))) "" else cfg$location
@@ -534,7 +553,7 @@ listing_weight <- function(r, nrm) {
   }
   up <- ("beds_ag" %in% count_vars && as.numeric(r[["beds_ag"]]) - nrm[["beds_ag"]] >= 1) ||
         ("fb_ag" %in% count_vars && as.numeric(r[["fb_ag"]]) - nrm[["fb_ag"]] >= 1)
-  if (isTRUE(as.numeric(r[["fin_bsmt"]]) == 1) && isTRUE(as.numeric(r[["ll_blank"]]) == 1) && isTRUE(up)) {
+  if ("fin_bsmt" %in% data_vars && isTRUE(as.numeric(r[["fin_bsmt"]]) == 1) && isTRUE(as.numeric(r[["ll_blank"]]) == 1) && isTRUE(up)) {
     w <- w * cfg$lumped_weight
     why <- c(why, "finished basement with the lower-level rooms left blank and more above-grade rooms than typical (basement rooms probably listed on the main line)")
   }

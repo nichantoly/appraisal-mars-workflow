@@ -77,6 +77,38 @@ const ok = (cond, ...m) => { checked++; if (!cond) { bad++; console.log('FAIL', 
   const rFull = await A.run(sales, subject, comps, { effectiveDate: raw.effective_date, halfSamples: 40 });
   ok(!rFull.grid.some(L => /SUPPORTED, SIZE VARIABLE/.test(L.status)), 'no legacy SUPPORTED, SIZE VARIABLE status');
 
-  console.log(bad ? `${bad} FAILED of ${checked} checks` : `v2.5.2 audit tests: all ${checked} checks pass`);
+  // 8. Detached export with 3 stray mislabeled townhouse rows must NOT trigger end_unit or drop detached sales
+  const straySales = sales.map((r, i) => i < 3 ? Object.assign({}, r, { end_unit: 1, structure_type: 'End of Row/Townhouse' }) : Object.assign({}, r, { structure_type: 'Detached' }));
+  ok(A.detectPropertyType(straySales) === 'detached', 'stray townhouse rows in detached pull stay detached', A.detectPropertyType(straySales));
+  const rStray = await A.run(straySales, subject, comps, { effectiveDate: raw.effective_date, halfSamples: 0 });
+  ok(!rStray.features.includes('end_unit'), 'detached pull with stray townhouse rows omits end_unit');
+  ok(rStray.data.nMarket === rOff.data.nMarket, 'zero detached sales dropped for unknown end_unit', rStray.data.nMarket, rOff.data.nMarket);
+
+  // 9. Condo export: lot_sf=0, stray building lot_sf, stray end_unit, and fin_bsmt=1/ll_blank=1 are ALL omitted from cleaning, weights, and model
+  const condoSales = sales.map((r, i) => Object.assign({}, r, {
+    structure_type: i === 0 ? 'End of Row/Townhouse' : 'Unit/Flat/Apartment',
+    end_unit: i === 0 ? 1 : NaN,
+    lot_sf: i < 2 ? 45000 : 0,
+    carport: NaN,
+    pool: 0,
+    levels: NaN,
+    fin_bsmt: 1,
+    ll_blank: 1
+  }));
+  ok(A.detectPropertyType(condoSales) === 'condo', 'condo pull auto-detected', A.detectPropertyType(condoSales));
+  const condoSubj = { gla: 1500, beds_ag: 2, fb_ag: 2, hb_ag: 0, garage: 1, year_built: 2005 };
+  const condoComps = [condoSales.find(r => r.sale_price > 1000 && r.sale_date <= A.dayNum(raw.effective_date))];
+  const rCondo = await A.run(condoSales, condoSubj, condoComps, { effectiveDate: raw.effective_date, halfSamples: 0 });
+  ok(rCondo.settings.propertyType === 'condo', 'condo propertyType recorded');
+  ok(!rCondo.features.includes('lot_sf') && !rCondo.features.includes('end_unit') && !rCondo.features.includes('carport') && !rCondo.features.includes('pool'), 'condo omits lot_sf/end_unit/carport/pool', rCondo.features);
+  ok(!rCondo.controls.includes('fin_bsmt') && !rCondo.controls.includes('levels'), 'condo omits fin_bsmt/levels controls', rCondo.controls);
+  ok(rCondo.data.exclusions.filter(e => /site|end unit|basement|levels/i.test(e.reason)).length === 0, 'condo drops zero rows for site/end_unit/basement/levels');
+  ok(!rCondo.weights.listing.some(w => /basement/i.test(w.reasons)), 'condo applies zero lumped-basement listing weights');
+
+  // 10. Explicit propertyType: 'detached' override forces end_unit off even on townhouse data
+  const rForceDet = await A.run(thSales, subject, comps, { effectiveDate: raw.effective_date, halfSamples: 0, propertyType: 'detached' });
+  ok(!rForceDet.features.includes('end_unit'), 'explicit propertyType=detached omits end_unit');
+
+  console.log(bad ? `${bad} FAILED of ${checked} checks` : `v2.5.2/v2.5.3 audit tests: all ${checked} checks pass`);
   process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

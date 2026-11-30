@@ -1,4 +1,4 @@
-# MARS / Regression Adjustment Support (v2.5.2)
+# MARS / Regression Adjustment Support (v2.5.3)
 
 Adjustment support for residential sales-comparison grids, pulled from your own MLS export. It prices the lines an appraiser actually adjusts: site (in dollars per square foot of lot), townhouse end unit (when the export marks End vs. Interior), bedrooms, full baths and half baths (above grade), GLA, garage spaces, carport spaces and pool, plus a percent market-conditions (time) line from a quality-adjusted index built on every sale in the export. MARS (multivariate adaptive regression splines, the R `earth` package) finds where each curve bends. Built for litigation work, including divorce assignments with retrospective effective dates.
 
@@ -12,6 +12,14 @@ Two ways to run it. They give the same numbers to the cent:
 The output is adjustment **support** only. It never produces an indicated value, a reconciled value or an opinion of value. The licensed appraiser selects every final adjustment.
 
 ---
+
+## What changed in v2.5.3: Detached / Attached / Condo property-type toggle
+
+* **Property-type selector (`property_type`: `detached`, `attached`, `condo`, or `auto`).** Added a one-click **Detached / Attached (Townhouse) / Condo** toggle in Step 01 (auto-detected when your CSV loads, switchable anytime) so irrelevant fields are never checked, dropped, or weighted:
+  * **Detached:** omits `end_unit` completely — stray mislabeled townhouse rows in a detached pull can never trigger `unknown end unit` exclusions or leak into the model.
+  * **Attached / Townhouse:** includes `end_unit` (when `Structure Type` marks End vs. Interior) alongside independent `lot_sf`.
+  * **Condo:** omits `lot_sf`, `end_unit`, `carport`, `pool`, `levels`, and `fin_bsmt` from cleaning, listing weights (including lumped-basement checks), time index, and MARS model.
+* **50% majority threshold in `auto` mode.** Auto-detection now requires at least half of rows to carry End/Interior (for `attached`) or condo structure types (for `condo`), preventing 1–2 mislabeled MLS rows from flipping a whole export.
 
 ## What changed in v2.5.2: audit fixes, townhouse end-unit line, and UI/CI parity
 
@@ -271,7 +279,7 @@ Have your E&O carrier or an appraisal attorney review this block once before ado
 Ask the assistant to run the R script, not to estimate from the data:
 
 ```
-Run R/mars_adjustment_support.R (v2.5.2) from this repository on my files with the default
+Run R/mars_adjustment_support.R (v2.5.3) from this repository on my files with the default
 settings unless I say otherwise: sales.csv (my MLS export), subject.csv (effective date
 and subject features), comps.txt. Do not change the code and do not impute anything.
 Report comp_grid.csv line by line with the amount, half-sample range and status, list every
@@ -293,4 +301,4 @@ Never produce an indicated, reconciled or opinion-of-value figure.
 
 MARS: J. H. Friedman, "Multivariate Adaptive Regression Splines," *Annals of Statistics* 19(1), 1991. The `earth` R package by S. Milborrow, from whose source the JavaScript engine was reimplemented. Parameter recipe, the value-contribution adjustment convention and the CQA rank follow W. Craytor's open-source earthUI.
 
-*MARS / Regression Adjustment Support v2.5.2. MIT License.*
+*MARS / Regression Adjustment Support v2.5.3. MIT License.*

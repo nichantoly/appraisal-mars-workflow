@@ -34,7 +34,7 @@ const near = (r, j, tol) => { checked++; const a = num(r); if (isNaN(a)) return 
       leave_comps_out: 'leaveCompsOut', location_min_n: 'locationMinN', exclude_after_effective: 'excludeAfterEffective', exclude_flip_purchases: 'excludeFlips',
       exclude_unexposed: 'excludeUnexposed', time_gap_days: 'timeGapDays', penalty: 'penalty', min_vary: 'minVary', count_weight_cut: 'countWeightCut',
       lumped_weight: 'lumpedWeight', huber_k: 'huberK', half_bath_ratio: 'halfBathRatio', linear_only: 'linearOnly',
-      gla_no_adjust_sf: 'glaNoAdjustSf', bedroom_gla_rule: 'bedroomGlaRule' };
+      gla_no_adjust_sf: 'glaNoAdjustSf', bedroom_gla_rule: 'bedroomGlaRule', property_type: 'propertyType' };
     Object.keys(c).forEach(k => { if (key[k]) opts[key[k]] = c[k]; });
     if (opts.poolRanges) Object.keys(opts.poolRanges).forEach(f => { opts.poolRanges[f] = opts.poolRanges[f].map(v => v === null ? NaN : v); });
     if (c.fhfa) opts.fhfa = { label: c.fhfa.label, values: c.fhfa.values || A.parseIndexSeries(rd(c.fhfa.csv)).values };

@@ -1,4 +1,4 @@
-WORKFILE NOTE: MARS / Regression Adjustment Support v2.5.2
+WORKFILE NOTE: MARS / Regression Adjustment Support v2.5.3
 Run date: 2026-11-29   Effective date: 2026-09-15   Sale age basis: closing date
 Data: 307 clean sales of 320 in the export (13 excluded, reasons in exclusions.csv). Window 2021-05-08 to 2026-08-18.
 Priced lines: Site, Bedrooms, Full baths, Half baths, Gross living area, Garage, Carport, Pool. Background controls (never on the grid): year built, levels, finished basement.

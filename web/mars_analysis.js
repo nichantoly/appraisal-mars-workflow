@@ -1,9 +1,9 @@
-/* MARS adjustment-support analysis (browser port of mars_adjustment_support.R v2.5.2).
+/* MARS adjustment-support analysis (browser port of mars_adjustment_support.R v2.5.3).
    Requires MarsEngine. Produces adjustment SUPPORT only: no indicated, reconciled
    or opinion-of-value figure. */
 var MarsAnalysis = (function (M) {
   "use strict";
-  var VERSION = "2.5.2";
+  var VERSION = "2.5.3";
   var MONTH = 30.4375;
 
   // ------------------------------------------------------------------ parsing
@@ -184,7 +184,7 @@ var MarsAnalysis = (function (M) {
         address: String(g("address") == null ? "" : g("address")).trim(),
         sale_price: num(g("sale_price")),
         contract_date: dayNum(g("contract_date")), sale_date: dayNum(g("close_date")),
-        gla: num(g("gla")), beds_ag: beds, fb_ag: fb, hb_ag: hb, garage: gar, carport: carport, pool: pool, end_unit: endUnit, lot_sf: lot,
+        gla: num(g("gla")), beds_ag: beds, fb_ag: fb, hb_ag: hb, garage: gar, carport: carport, pool: pool, end_unit: endUnit, structure_type: euRaw, lot_sf: lot,
         year_built: num(g("year_built")), levels: num(g("levels")),
         fin_bsmt: finB, ll_blank: llBlank,
         zip: String(g("zip") == null ? "" : g("zip")).trim(),
@@ -307,9 +307,42 @@ var MarsAnalysis = (function (M) {
   }
   function tick() { return new Promise(function (res) { setTimeout(res, 0); }); }
 
+  var PROPERTY_PRESETS = {
+    detached: {
+      label: "Detached",
+      features: ["lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"],
+      controls: ["year_built", "levels", "fin_bsmt"]
+    },
+    attached: {
+      label: "Attached / Townhouse",
+      features: ["lot_sf", "end_unit", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"],
+      controls: ["year_built", "levels", "fin_bsmt"]
+    },
+    condo: {
+      label: "Condo",
+      features: ["beds_ag", "fb_ag", "hb_ag", "gla", "garage"],
+      controls: ["year_built"]
+    }
+  };
+  function detectPropertyType(rows) {
+    var n = rows ? rows.length : 0;
+    if (!n) return "detached";
+    var nEnd = 0, nCondo = 0;
+    for (var i = 0; i < n; i++) {
+      var r = rows[i];
+      if (typeof r.end_unit === "number" && !isNaN(r.end_unit)) nEnd++;
+      var st = String(r.structure_type || "").toLowerCase();
+      if (/\b(unit\/flat|apartment|penthouse|condo|condominium|co-?op|flat)\b/.test(st)) nCondo++;
+    }
+    if (nCondo >= 0.5 * n) return "condo";
+    if (nEnd >= 0.5 * n) return "attached";
+    return "detached";
+  }
+
   var DEFAULTS = {
     masterSeed: 20260606, dateBasis: "close", trimContractEdge: true, excludeAfterEffective: true, cutoffBasis: "close",
     excludeFlips: true, flipDays: 365, flipRatio: 1.2, excludeUnexposed: true,
+    propertyType: "auto",   // "auto", "detached", "attached", "condo"
     // priced on the grid, in grid order (URAR order: site, room count, GLA, garage/carport, pool)
     features: ["lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"],
     // in the model as background controls so they cannot leak into the priced lines; never on the grid
@@ -445,15 +478,13 @@ var MarsAnalysis = (function (M) {
       dateKey = "sale_date";
     }
     function present(f) { return sales.some(function (r) { return typeof r[f] === "number" && !isNaN(r[f]); }); }
-    var reqFeatures = cfg.features.slice();
-    // Auto-include end_unit on townhouse exports (when Structure Type / end_unit marks End vs Interior and caller didn't override features)
-    if (!(opts && opts.features) && reqFeatures.indexOf("end_unit") < 0 && present("end_unit")) {
-      var lotAt = reqFeatures.indexOf("lot_sf");
-      reqFeatures.splice(lotAt >= 0 ? lotAt + 1 : 0, 0, "end_unit");
-    }
+    var pType = (cfg.propertyType && PROPERTY_PRESETS[cfg.propertyType]) ? cfg.propertyType : detectPropertyType(sales);
+    var preset = PROPERTY_PRESETS[pType] || PROPERTY_PRESETS.detached;
+    var reqFeatures = (opts && opts.features) ? cfg.features.slice() : preset.features.slice();
+    var reqControls = (opts && opts.controls) ? (cfg.controls || []).slice() : preset.controls.slice();
     var features = reqFeatures.filter(present);
     reqFeatures.forEach(function (f) { if (features.indexOf(f) < 0) notes.push("Not in this file, so not priced: " + (LABELS[f] || f) + "."); });
-    var controls = (cfg.controls || []).filter(function (f) { return features.indexOf(f) < 0 && present(f); });
+    var controls = reqControls.filter(function (f) { return features.indexOf(f) < 0 && present(f); });
     // dataVars: the fields as recorded (cleaning, listing check, time index, data fingerprint).
     // modelVars: the adjustment model's columns. With halfBathRatio set, full and half baths enter that
     // model as one count, bath_eq = full + ratio x half, so a half bath is priced at ratio x a full bath.
@@ -496,7 +527,7 @@ var MarsAnalysis = (function (M) {
       }
       if (trim) mark(isFinite(du) && du < firstClose, "contract dated before the first closing in the file (only slow closings visible for that period)");
       mark(isFinite(r.gla) && r.gla <= 0, "impossible GLA");
-      mark(isFinite(r.lot_sf) && r.lot_sf <= 0, "impossible site size");
+      if (dataVars.indexOf("lot_sf") >= 0) mark(isFinite(r.lot_sf) && r.lot_sf <= 0, "impossible site size");
       mark(isFinite(r.year_built) && (r.year_built < 1700 || r.year_built > 2100), "impossible year built");
       dataVars.forEach(function (f) { mark(typeof r[f] !== "number" || isNaN(r[f]), "unknown " + (LABELS[f] || f).toLowerCase() + " (left blank on a property where blank is not 'none')"); });
       if (locVar) mark(blank(r[locVar]), "no " + locVar + " value");
@@ -593,7 +624,7 @@ var MarsAnalysis = (function (M) {
         if (dv > cfg.countWeightCut) { w *= cfg.countWeightCut / dv; why.push(countText(f, r[f]) + " where " + gfmt(nrm[f]) + " is typical for its size"); }
       });
       var up = (countVars.indexOf("beds_ag") >= 0 && r.beds_ag - nrm.beds_ag >= 1) || (countVars.indexOf("fb_ag") >= 0 && r.fb_ag - nrm.fb_ag >= 1);
-      if (r.fin_bsmt === 1 && r.ll_blank === 1 && up) {
+      if (dataVars.indexOf("fin_bsmt") >= 0 && r.fin_bsmt === 1 && r.ll_blank === 1 && up) {
         w *= cfg.lumpedWeight;
         why.push("finished basement with the lower-level rooms left blank and more above-grade rooms than typical (basement rooms probably listed on the main line)");
       }
@@ -1382,7 +1413,7 @@ var MarsAnalysis = (function (M) {
     }).join("\n");
     var settings = { effectiveDate: dayStr(eff), dateBasis: dateKey, trimContractEdge: trim, excludeAfterEffective: cfg.excludeAfterEffective, cutoffBasis: cfg.cutoffBasis,
       excludeUnexposed: cfg.excludeUnexposed, exposureChecked: hasListDate, excludeFlips: cfg.excludeFlips, flipDays: cfg.flipDays, flipRatio: cfg.flipRatio, excludeSaleTypes: cfg.excludeSaleTypes,
-      features: features, controls: controls, location: locVar, locationMinN: cfg.locationMinN, minVary: cfg.minVary,
+      features: features, controls: controls, propertyType: pType, location: locVar, locationMinN: cfg.locationMinN, minVary: cfg.minVary,
       countWeightCut: cfg.countWeightCut, lumpedWeight: cfg.lumpedWeight, normShare: cfg.normShare, normMin: cfg.normMin, huberK: cfg.huberK, irlsMaxIter: cfg.irlsMaxIter, irlsTol: cfg.irlsTol,
       poolRanges: poolUsed, timeKnotMonths: cfg.timeKnotMonths, timeMinSide: cfg.timeMinSide, timeSeason: String(cfg.timeSeason), timeScreenRatio: cfg.timeScreenRatio,
       fhfaLabel: fhfa ? fhfa.label : null, leaveCompsOut: !!cfg.leaveCompsOut, halfBathRatio: bathPooled ? hbRatio : null,
@@ -1432,6 +1463,7 @@ var MarsAnalysis = (function (M) {
   }
 
   return { VERSION: VERSION, ROLES: ROLES, LABELS: LABELS, UNITS: UNITS, DEFAULTS: DEFAULTS, COUNT_VARS: COUNT_VARS,
+           PROPERTY_PRESETS: PROPERTY_PRESETS, detectPropertyType: detectPropertyType,
            parseCSV: parseCSV, autoMap: autoMap, isStandard: isStandard, mapRows: mapRows, num: num, dayNum: dayNum, dayStr: dayStr, run: run, quantile7: quantile7,
            fmtMoney: fmtMoney, fmtRate: fmtRate, fmtVal: fmtVal, fmtPct: fmtPct, unitOf: unitOf, sha256js: sha256js, parseIndexSeries: parseIndexSeries, countText: countText };
 })(typeof MarsEngine !== "undefined" ? MarsEngine : require("./mars_engine.js"));
