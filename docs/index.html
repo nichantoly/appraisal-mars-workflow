@@ -397,7 +397,7 @@ footer.site .cols-2 p { font-size: 0.86rem; color: var(--ink-2); }
     <p class="lede">Pull adjustment support for the lines you actually adjust out of your own MLS export: site, bedrooms, full and half baths, GLA, garage, carport, pool, and a percent market-conditions line for older comps. Each line comes with how well it holds up and the paper trail to defend it, and the whole workup prints as a report for your file. Built for litigation work, including divorce assignments with retrospective effective dates.</p>
     <div class="proof">
       <div><span class="figure">0 uploads</span><b>Your data stays here</b><span>The MLS file is read right here in the browser and never sent anywhere. Close the tab and it is gone.</span></div>
-      <div><span class="figure">10 / 10</span><b>Test cases match R</b><span>The engine reproduces the R earth package model for model (71 of 71 fits) and the open R reference script line for line, weights included.</span></div>
+      <div><span class="figure">13 / 13</span><b>Test cases match R</b><span>The engine reproduces the R earth package model for model (71 of 71 fits) and the open R reference script line for line, weights included.</span></div>
       <div><span class="figure">96%</span><b>Coverage on known answers</b><span>On 320 test adjustments in 16 synthetic markets salted with realtor-style listing errors, the stability range held the true amount 96% of the time.</span></div>
     </div>
   </div>
@@ -475,7 +475,7 @@ footer.site .cols-2 p { font-size: 0.86rem; color: var(--ink-2); }
     <div class="pbody">
       <div class="phead">
         <h2 id="h-data">Market sales (the pool)</h2>
-        <p class="hint">One CSV export: every closed sale of the subject's property type in its market, over the whole window you need (up to six years is fine). Every clean sale in it builds the time index; the similarity ranges in step 04 pick which of them price the other lines. Bright MLS (Spark) column names map on their own. Bedrooms and baths are read above grade: the MLS total minus the lower-level count. Blank garage, half bath and carport fields are read as none, the way the MLS means them.</p>
+        <p class="hint">One CSV export: every closed sale of the subject's property type in its market, over the whole window you need (up to six years is fine). Every clean sale in it builds the time index; the similarity ranges in step 04 pick which of them price the other lines. Bright MLS (Spark) column names map on their own. Bedrooms and baths are read above grade: the MLS total minus the lower-level count. Blank half bath, carport, and garage-spaces (when Garage = No) fields are read as none, the way the MLS means them. On townhouse exports with End/Interior structure types, End unit is detected automatically.</p>
       </div>
       <div class="drop" id="drop">
         <input type="file" id="file" accept=".csv,text/csv">
@@ -578,7 +578,10 @@ footer.site .cols-2 p { font-size: 0.86rem; color: var(--ink-2); }
             <label class="field"><span class="l">Sales needed on each side of a bend</span><input type="number" id="a-side" value="20" min="5" max="200" step="1"></label>
             <label class="field"><span class="l">Quarter-of-year control</span><select id="a-season"><option value="auto" selected>Auto (2+ years of sales)</option><option value="on">On</option><option value="off">Off</option></select><small>Keeps the curve from chasing the spring and winter swing. Reported, not applied.</small></label>
             <label class="field"><span class="l">Price screen (times the time model)</span><input type="number" id="a-screen" value="3" min="0" max="20" step="0.5"><small>A sale this many times above or below what the time model expects is left out and listed. 0 turns it off.</small></label>
+            <label class="field"><span class="l">GLA no-adjust threshold (sf)</span><input type="number" id="a-gla-sf" value="100" min="0" max="1000" step="10"><small>Grid rule: GLA differences at or below this get $0 (NOT ADJUSTED). Leave blank to turn grid rules off.</small></label>
+            <label class="field"><span class="l">Half-bath share of full bath</span><input type="number" id="a-hb-ratio" value="0.5" min="0.1" max="1" step="0.05"><small>Default 0.5 (half bath = 50% of full bath). Leave blank to estimate full and half baths separately.</small></label>
           </div>
+          <label class="check"><input type="checkbox" id="a-bed-rule" checked><span>Bedroom grid rule: beyond the GLA threshold, adjust bedrooms only when they move opposite to GLA</span></label>
           <label class="check"><input type="checkbox" id="a-loo" checked><span>Leave-comps-out check: refit the adjustment model without your comps and flag any line they move outside its range</span></label>
           <p class="hint">nk, minspan and endspan follow the earthUI recipe for the number of sales, and cross-validation folds follow its bands. Both are shown with the results.</p>
         </div>
@@ -617,12 +620,12 @@ footer.site .cols-2 p { font-size: 0.86rem; color: var(--ink-2); }
     <h3>Method, validation and limits</h3>
     <div class="cols-2">
       <p><b>Lines.</b> The grid prices site (in dollars per square foot of lot), bedrooms, full baths and half baths (all above grade: the MLS total minus the lower-level count), GLA, garage spaces, carport spaces and pool, plus a percent time line. Bathrooms enter the model as one count, full baths plus half of each half bath, so a half bath is always priced at half the full-bath rate (the appraiser's standard, not estimated separately). Year built, levels and finished basement (yes or no) stay in the model only as background controls, so they cannot leak into the priced lines. A line needs at least 10 pool sales that differ from the most common value; with fewer it reads Not enough data. Basement area and rooms, decks, porches, fireplaces, concessions and location are left to the appraiser.</p>
-      <p><b>Grid rules.</b> A GLA difference of 100 sf or less gets no GLA adjustment; more than 100 sf apart, GLA is adjusted. It is a hard line. At 100 sf or less, the bedroom line is adjusted whenever the counts differ. More than 100 sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment already covers the extra or missing room, and adjusting both would double count. Bath lines are always adjusted on their own. The rules use the comp's GLA and bedroom count as they appear on the grid and change grid lines only, never the model; a line they leave out reads Not adjusted, $0.</p>
+      <p><b>Grid rules.</b> A GLA difference of 100 sf or less gets no GLA adjustment; more than 100 sf apart, GLA is adjusted (configurable in Advanced settings). At 100 sf or less, the bedroom line is adjusted whenever the counts differ. More than 100 sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); when bedrooms move the same way as GLA, the bedroom line is left at $0 by appraiser grid rule. Bath lines are always adjusted on their own. The rules use the comp's GLA and bedroom count as they appear on the grid and change grid lines only, never the model; a line they leave out reads Not adjusted, $0.</p>
       <p><b>Model.</b> Multivariate adaptive regression splines (Friedman, 1991), reimplemented in JavaScript from the source of the R earth package by Stephen Milborrow: forward pass, knot search, GCV backward pruning. The browser engine matches R earth on all 71 test fits. MARS finds where each curve bends; any priced variable it leaves out goes back in as a straight line, so every line gets a number and a range. Bedrooms, bathrooms and carports are always straight lines: with only 3 or 4 values, MARS put bends the data could not support (on the demo market, 1 to 2 full baths read $0). Garage keeps its curve. Settings and the adjustment convention (value contribution of the subject minus the comp, per variable) follow W. Craytor's open-source earthUI.</p>
       <p><b>Weights.</b> A bedroom, bath, garage or carport count more than 2 from what is typical for the sale's size (the median count among the nearest 20% of the sales by GLA, at least 30 sales) counts for less: weight 2 divided by the distance, so a recorded 36-car garage on a 2-car street counts about 6%. A finished basement with its lower-level rooms left blank and more rooms than typical on the main line gets half weight on top. Sales priced far from what the model expects get Huber weights. The dollar amounts come from the weighted refit; nothing is dropped for any of this, and every listing that lost weight is listed.</p>
       <p><b>Time.</b> Market conditions come from a separate quality-adjusted log-price index fit on every clean sale in the export: log price on the model variables and quarter of the year, plus a time curve that may bend only on a calendar grid (Jan 1 and Jul 1 by default) where at least 20 sales sit on each side (10 in the half-sample refits, which use half the sales), with bends pruned by GCV and the same weights. Prices in the adjustment pool are brought to the effective date with it before the feature lines are priced, and each comp's time line is its price times the index change.</p>
-      <p><b>Uncertainty and validation.</b> Each line carries a half-sample range: the full procedure refit on 200 random halves of the sales, so knots, variable choices and weights are allowed to move. In 16 synthetic markets with known true values, four price paths and realtor-style listing errors mixed in (320 lines), that range held the true amount 96% of the time and every line rated Supported had the right sign; the textbook &plusmn;1.96 SE interval held it 73% of the time. With the weights switched off the typical miss grew on 6 of the 9 line types. Against v2.3.1, the half-bath line's typical miss fell from 57% to 11%, the full-bath range narrowed from 151% to 76% of the true amount, and no bedroom or bath line reads $0 on a real difference. The grid rules leave the model alone: with them switched off, every line comes back to the cent. The R reference script matches this page line for line on 13 test runs, weights, folds, half-samples, grid rules and every run note included.</p>
-      <p><b>Status rules and limits.</b> Supported: same sign in at least 90% of the refits and a half-sample range that stays clear of $0. Size variable: at least 60%, or a range that reaches $0. Unstable: under 60%. Lines are also flagged when the comp or subject sits outside the modeled sales, when a segment runs against the normal market direction, when FHFA's index disagrees with this export's index over the same years, when leaving your comps out moves a line outside its range, and when the full-data amount falls outside its own half-sample range. The model only sees what the MLS records: condition, quality, view and finish are not in the data. This page produces adjustment support only: no indicated, reconciled or opinion-of-value figure.</p>
+      <p><b>Uncertainty and validation.</b> Each line carries a half-sample range: 200 random halves of the market pool for the time index and 200 random halves of the adjustment pool for the feature model (resampled separately; Stage-1 time factors are held fixed during Stage-2 feature refits, while knots, variable choices and weights are refit on each half). In 16 synthetic markets with known true values, four price paths and realtor-style listing errors mixed in (320 lines), that range held the true amount 96% of the time and every line rated Supported had the right sign; the textbook &plusmn;1.96 SE interval held it 73% of the time. With the weights switched off the typical miss grew on 6 of the 9 line types. Against v2.3.1, the half-bath line's typical miss fell from 57% to 11%, the full-bath range narrowed from 151% to 76% of the true amount, and no bedroom or bath line reads $0 on a real difference. The grid rules leave the model alone: with them switched off, every line comes back to the cent. The R reference script matches this page line for line on 13 test runs, weights, folds, half-samples, grid rules and every run note included.</p>
+      <p><b>Status rules and limits.</b> Supported: same sign in at least 90% of the refits and a half-sample range that stays clear of $0. Directional (range includes $0): at least 60% same sign, but the 95% half-sample range includes or crosses $0. Unstable: under 60%. Lines are also flagged when the comp or subject sits outside the modeled sales, when a segment runs against the normal market direction, when FHFA's index disagrees with this export's index over the same years, when leaving your comps out moves a line outside its range, and when the full-data amount falls outside its own half-sample range. The model only sees what the MLS records: condition, quality, view and finish are not in the data. This page produces adjustment support only: no indicated, reconciled or opinion-of-value figure.</p>
     </div>
     <p class="scope" id="scope-text"></p>
   </div>
@@ -1381,12 +1384,12 @@ if (typeof module !== "undefined") module.exports = MarsEngine;
 
 </script>
 <script id="mars-analysis">
-/* MARS adjustment-support analysis (browser port of mars_adjustment_support.R v2.4).
+/* MARS adjustment-support analysis (browser port of mars_adjustment_support.R v2.5.2).
    Requires MarsEngine. Produces adjustment SUPPORT only: no indicated, reconciled
    or opinion-of-value figure. */
 var MarsAnalysis = (function (M) {
   "use strict";
-  var VERSION = "2.5.1";
+  var VERSION = "2.5.2";
   var MONTH = 30.4375;
 
   // ------------------------------------------------------------------ parsing
@@ -1462,6 +1465,7 @@ var MarsAnalysis = (function (M) {
     ["carport_det", "Detached carport spaces", ["Detached Carport - # of Spaces"]],
     ["carport", "Carport spaces", ["Carport Spaces", "carport"]],
     ["pool", "Pool", ["Pool", "pool"]],
+    ["end_unit", "End unit (townhouse: End / Interior)", ["Structure Type", "Unit/Building Type", "Townhouse Type", "End Unit", "end_unit"]],
     ["lot_sf", "Lot square feet", ["Lot Size SqFt", "Lot Size Square Feet", "Lot SqFt", "lot_sf"]],
     ["lot_ac", "Lot acres", ["Lot Size Acres", "Lot Acres", "Acres", "lot_ac"]],
     ["year_built", "Year built", ["Year Built", "year_built"]],
@@ -1489,7 +1493,7 @@ var MarsAnalysis = (function (M) {
     close_date: ["sale_date", "close_date"], gla: ["gla"], beds: ["bedrooms", "beds"], beds_ag: ["beds_ag"],
     baths_full: ["full_baths"], baths_half: ["half_baths"], fb_ag: ["fb_ag"], hb_ag: ["hb_ag"], ag_baths: ["ag_baths"],
     ll_beds: ["bg_bedrooms"], ll_full: ["bg_full_baths", "bg_baths"], ll_half: ["bg_half_baths"],
-    garage: ["garage"], carport: ["carport"], pool: ["pool"], lot_sf: ["lot_sf"], lot_ac: ["lot_ac"],
+    garage: ["garage"], carport: ["carport"], pool: ["pool"], end_unit: ["end_unit"], lot_sf: ["lot_sf"], lot_ac: ["lot_ac"],
     year_built: ["year_built"], levels: ["levels"], basement: ["basement"], basement_type: ["basement_type"], bg_fin_sf: ["bg_fin_sf", "bsmt_fin_sf"],
     fin_bsmt: ["fin_bsmt"], ll_blank: ["ll_blank"], zip: ["zip"], subdivision: ["subdivision"], county: ["county"],
     sale_type: ["sale_type"], status: ["status"], arms_length: ["arms_length"], new_construction: ["new_construction"],
@@ -1547,20 +1551,26 @@ var MarsAnalysis = (function (M) {
       if (isNaN(gar) && has("garage_flag") && falsy(g("garage_flag"))) gar = 0;   // Garage = No: blank spaces means none
       var lot = num(g("lot_sf"));
       if (isNaN(lot) || lot <= 0) { var la = num(g("lot_ac")); if (!isNaN(la) && la > 0) lot = la * 43560; }
+      if (!isNaN(lot) && lot <= 0) lot = NaN;
       if (!isNaN(lot)) lot = rnd(lot);
       var poolRaw = String(g("pool") == null ? "" : g("pool")).trim();
       var pool = has("pool") ? (/yes - personal/i.test(poolRaw) || poolRaw === "1" || /^(true|y)$/i.test(poolRaw) ? 1 : 0) : NaN;
+      var euRaw = String(g("end_unit") == null ? "" : g("end_unit")).trim();
+      var endUnit = !has("end_unit") || !euRaw ? NaN :
+        (/\b(end|corner)\b/i.test(euRaw) || euRaw === "1" || /^(true|yes|y)$/i.test(euRaw) ? 1 :
+          (/\b(interior|middle|inside|center)\b/i.test(euRaw) || euRaw === "0" || /^(false|no|n)$/i.test(euRaw) ? 0 : NaN));
       var carport = has("carport") ? zero(g("carport")) : ((has("carport_att") || has("carport_det")) ? zero(g("carport_att")) + zero(g("carport_det")) : NaN);
       var bfs = num(g("bg_fin_sf")), btype = String(g("basement_type") == null ? "" : g("basement_type"));
+      var bsmtFinText = /\bfinished\b/i.test(btype) && !/\b(un|not |non[- ]?)finished\b/i.test(btype);
       var finB = has("fin_bsmt") ? num(g("fin_bsmt")) :
-        ((bfs > 0 || /(fully|partially) finished/i.test(btype)) ? 1 : ((has("bg_fin_sf") || has("basement_type")) ? 0 : NaN));
+        ((bfs > 0 || bsmtFinText) ? 1 : ((has("bg_fin_sf") || has("basement_type")) ? 0 : NaN));
       var llBlank = has("ll_blank") ? num(g("ll_blank")) : (hasLL ? ((blank(llBr) && blank(llFr) && blank(llHr)) ? 1 : 0) : NaN);
       return {
         mls_id: String(g("mls_id") == null ? "" : g("mls_id")).trim(),
         address: String(g("address") == null ? "" : g("address")).trim(),
         sale_price: num(g("sale_price")),
         contract_date: dayNum(g("contract_date")), sale_date: dayNum(g("close_date")),
-        gla: num(g("gla")), beds_ag: beds, fb_ag: fb, hb_ag: hb, garage: gar, carport: carport, pool: pool, lot_sf: lot,
+        gla: num(g("gla")), beds_ag: beds, fb_ag: fb, hb_ag: hb, garage: gar, carport: carport, pool: pool, end_unit: endUnit, lot_sf: lot,
         year_built: num(g("year_built")), levels: num(g("levels")),
         fin_bsmt: finB, ll_blank: llBlank,
         zip: String(g("zip") == null ? "" : g("zip")).trim(),
@@ -1691,7 +1701,7 @@ var MarsAnalysis = (function (M) {
     // in the model as background controls so they cannot leak into the priced lines; never on the grid
     controls: ["year_built", "levels", "fin_bsmt"],
     halfBathRatio: 0.5,     // bathrooms are one count in the adjustment model: full + halfBathRatio x half (null = price them separately)
-    linearOnly: ["beds_ag", "fb_ag", "hb_ag", "carport"],   // straight lines (the pooled bathroom count always is)
+    linearOnly: ["beds_ag", "fb_ag", "hb_ag", "carport", "end_unit"],   // straight lines (the pooled bathroom count always is)
     glaNoAdjustSf: 100,     // grid rule: a GLA difference of this many sf or less is not adjusted (null = rules off)
     bedroomGlaRule: true,   // grid rule: beyond it, bedrooms are adjusted only when they run opposite to GLA
     location: "", locationMinN: 5,
@@ -1704,7 +1714,7 @@ var MarsAnalysis = (function (M) {
     excludeSaleTypes: ["REO", "BANK OWNED", "SHORT SALE", "FORECLOSURE", "AUCTION"],
     penalty: 2, newvarPenalty: 0.1, thresh: 0.001, halfSamples: 200, subjectIsNew: false,
     timeGapDays: 91,   // newest clean sale more than this many days before the effective date: time lines flagged (1004MC "current 3 months")
-    expectedPositive: ["gla", "lot_sf", "beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool"],
+    expectedPositive: ["gla", "lot_sf", "end_unit", "beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool"],
     poolRanges: {},          // adjustment pool: { gla: [2200, 3200], year_built: [1985, 2015], lot_sf: [6000, 20000] }; NaN or null = open end
     timeKnotMonths: 6,       // the time curve may bend only on this calendar grid (6 = Jan 1 and Jul 1)
     timeMinSide: 20,         // a bend needs at least this many sales before it and after it
@@ -1723,10 +1733,10 @@ var MarsAnalysis = (function (M) {
     return (v < 0 ? "-" : "") + "$" + (a >= 100 ? Math.round(a).toLocaleString("en-US") : a.toFixed(2));
   }
   function fmtVal(f, v) { return (f === "year_built" || f === "levels") ? String(v) : Number(v).toLocaleString("en-US", { maximumFractionDigits: 6 }); }
-  var LABELS = { time: "Market conditions (time)", gla: "Gross living area", lot_sf: "Site", beds_ag: "Bedrooms", fb_ag: "Full baths", hb_ag: "Half baths",
+  var LABELS = { time: "Market conditions (time)", gla: "Gross living area", lot_sf: "Site", end_unit: "End unit", beds_ag: "Bedrooms", fb_ag: "Full baths", hb_ag: "Half baths",
     garage: "Garage", carport: "Carport", pool: "Pool", year_built: "Year built", levels: "Levels", fin_bsmt: "Finished basement", location: "Location",
     bath_eq: "Bathrooms (per full bath)" };
-  var UNITS = { gla: "sf", lot_sf: "sf", beds_ag: "bedroom", fb_ag: "full bath", hb_ag: "half bath", garage: "space", carport: "space", pool: "pool",
+  var UNITS = { gla: "sf", lot_sf: "sf", end_unit: "end unit", beds_ag: "bedroom", fb_ag: "full bath", hb_ag: "half bath", garage: "space", carport: "space", pool: "pool",
     year_built: "year", levels: "level", bath_eq: "full bath" };
   function unitOf(f) { return UNITS[f] || "unit"; }
   function countText(f, v) { var w = COUNT_WORDS[f] || [f, f]; return gfmt(v) + " " + (v === 1 ? w[0] : w[1]); }
@@ -1821,8 +1831,14 @@ var MarsAnalysis = (function (M) {
       dateKey = "sale_date";
     }
     function present(f) { return sales.some(function (r) { return typeof r[f] === "number" && !isNaN(r[f]); }); }
-    var features = cfg.features.filter(present);
-    cfg.features.forEach(function (f) { if (features.indexOf(f) < 0) notes.push("Not in this file, so not priced: " + (LABELS[f] || f) + "."); });
+    var reqFeatures = cfg.features.slice();
+    // Auto-include end_unit on townhouse exports (when Structure Type / end_unit marks End vs Interior and caller didn't override features)
+    if (!(opts && opts.features) && reqFeatures.indexOf("end_unit") < 0 && present("end_unit")) {
+      var lotAt = reqFeatures.indexOf("lot_sf");
+      reqFeatures.splice(lotAt >= 0 ? lotAt + 1 : 0, 0, "end_unit");
+    }
+    var features = reqFeatures.filter(present);
+    reqFeatures.forEach(function (f) { if (features.indexOf(f) < 0) notes.push("Not in this file, so not priced: " + (LABELS[f] || f) + "."); });
     var controls = (cfg.controls || []).filter(function (f) { return features.indexOf(f) < 0 && present(f); });
     // dataVars: the fields as recorded (cleaning, listing check, time index, data fingerprint).
     // modelVars: the adjustment model's columns. With halfBathRatio set, full and half baths enter that
@@ -1866,6 +1882,7 @@ var MarsAnalysis = (function (M) {
       }
       if (trim) mark(isFinite(du) && du < firstClose, "contract dated before the first closing in the file (only slow closings visible for that period)");
       mark(isFinite(r.gla) && r.gla <= 0, "impossible GLA");
+      mark(isFinite(r.lot_sf) && r.lot_sf <= 0, "impossible site size");
       mark(isFinite(r.year_built) && (r.year_built < 1700 || r.year_built > 2100), "impossible year built");
       dataVars.forEach(function (f) { mark(typeof r[f] !== "number" || isNaN(r[f]), "unknown " + (LABELS[f] || f).toLowerCase() + " (left blank on a property where blank is not 'none')"); });
       if (locVar) mark(blank(r[locVar]), "no " + locVar + " value");
@@ -2151,7 +2168,7 @@ var MarsAnalysis = (function (M) {
     // the appraiser's grid rules (they change grid lines only, never the model)
     var ruleSf = num(cfg.glaNoAdjustSf), rulesOn = isFinite(ruleSf) && features.indexOf("gla") >= 0;
     var rulesText = !rulesOn ? "" : "a GLA difference of " + fmtN(ruleSf) + " sf or less gets no GLA adjustment" +
-      (cfg.bedroomGlaRule === true && features.indexOf("beds_ag") >= 0 ? ". More than " + fmtN(ruleSf) + " sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment covers it. At " + fmtN(ruleSf) + " sf or less, the bedroom line is adjusted whenever the counts differ" : "") +
+      (cfg.bedroomGlaRule === true && features.indexOf("beds_ag") >= 0 ? ". More than " + fmtN(ruleSf) + " sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); when bedrooms move the same way as GLA, the bedroom line is left at $0 by appraiser grid rule. At " + fmtN(ruleSf) + " sf or less, the bedroom line is adjusted whenever the counts differ" : "") +
       ". Bath lines are always adjusted.";
     if (rulesOn) notes.push("Grid rules: " + rulesText);
     if (bathPooled) notes.push("Bathrooms: one count in the adjustment model, full baths plus " + String(hbRatio) + " x half baths (above grade), as a straight line. " +
@@ -2421,7 +2438,7 @@ var MarsAnalysis = (function (M) {
       var db = num(cr.beds_ag) - subjRow.beds_ag;
       if (!isFinite(db) || db === 0 || Math.abs(dg) <= ruleSf || Math.sign(db) !== Math.sign(dg)) return "";
       return "NOT ADJUSTED: comp is " + fmtN(Math.abs(dg)) + " sf " + (dg > 0 ? "bigger" : "smaller") + " with " + fmtN(Math.abs(db)) + " " + (db > 0 ? "more" : "fewer") + " " +
-        (Math.abs(db) === 1 ? "bedroom" : "bedrooms") + "; the GLA adjustment covers it (adjusting both would double count)";
+        (Math.abs(db) === 1 ? "bedroom" : "bedrooms") + "; appraiser grid rule (GLA adjusted first; same-direction bedroom not adjusted separately)";
     }
     var grid = [], timeLine = [];
     var bs = basis(Xs);
@@ -2490,7 +2507,7 @@ var MarsAnalysis = (function (M) {
           var clear0 = L.adj > 0 ? L.hsLo > 0.5 : L.hsHi < -0.5;
           var sup = 10 * ns >= 9 * nh && clear0, mid = 10 * ns >= 6 * nh;
           L.tone = sup ? "ok" : mid ? "mid" : "warn";
-          L.status = (sup ? "SUPPORTED" : mid ? "SUPPORTED, SIZE VARIABLE" : "UNSTABLE: same sign in only " + ns + " of " + nh + " half-samples") + (L.extrap ? " | OUTSIDE MODELED DATA RANGE: extrapolated" : "");
+          L.status = (sup ? "SUPPORTED" : mid ? "DIRECTIONAL (RANGE INCLUDES $0)" : "UNSTABLE: same sign in only " + ns + " of " + nh + " half-samples") + (L.extrap ? " | OUTSIDE MODELED DATA RANGE: extrapolated" : "");
           if (L.extrap) L.tone = "bad";
         }
       }
@@ -2811,10 +2828,11 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
 (function () {
   "use strict";
   var A = window.MarsAnalysis;
-  var PRICED = ["lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"];
+  var PRICED = ["lot_sf", "end_unit", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"];
   var CONTROLS = ["year_built", "levels", "fin_bsmt"];
   var FDEF = {
     lot_sf: { label: "Site", unit: "sf", step: "1", hint: "Lot square feet (acres x 43,560)" },
+    end_unit: { label: "End unit", bool: true, hint: "Townhouse end/corner unit (Yes) vs interior unit (No)" },
     beds_ag: { label: "Bedrooms above grade", step: "1" },
     fb_ag: { label: "Full baths above grade", step: "1" },
     hb_ag: { label: "Half baths above grade", step: "1" },
@@ -2826,12 +2844,12 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     levels: { label: "Levels", step: "0.5", hint: "Background control, same convention as the MLS field" },
     fin_bsmt: { label: "Finished basement", bool: true, hint: "Background control: any finished area below grade. Never priced; you adjust basements yourself" }
   };
-  var SHORT = { lot_sf: "Site", beds_ag: "Bedrooms", fb_ag: "Full baths", hb_ag: "Half baths", gla: "GLA", garage: "Garage", carport: "Carport", pool: "Pool", year_built: "Year built", levels: "Levels", fin_bsmt: "Finished basement" };
+  var SHORT = { lot_sf: "Site", end_unit: "End unit", beds_ag: "Bedrooms", fb_ag: "Full baths", hb_ag: "Half baths", gla: "GLA", garage: "Garage", carport: "Carport", pool: "Pool", year_built: "Year built", levels: "Levels", fin_bsmt: "Finished basement" };
   var ROLE_GROUPS = [
     ["Required", ["sale_price", "close_date", "gla"]],
     ["Dates and exposure", ["contract_date", "list_date"]],
     ["Rooms (above grade = total minus lower level)", ["beds", "baths_full", "baths_half", "ll_beds", "ll_full", "ll_half", "beds_ag", "fb_ag", "hb_ag", "ag_baths"]],
-    ["Garage, carport, pool and site", ["garage", "garage_flag", "carport_att", "carport_det", "carport", "pool", "lot_sf", "lot_ac"]],
+    ["Garage, carport, pool, site and unit type", ["garage", "garage_flag", "carport_att", "carport_det", "carport", "pool", "end_unit", "lot_sf", "lot_ac"]],
     ["Background controls and listing checks", ["year_built", "levels", "basement", "basement_type", "bg_fin_sf", "fin_bsmt", "ll_blank"]],
     ["Identity and cleaning", ["mls_id", "address", "tax_id", "sale_type", "status", "arms_length", "new_construction", "zip", "subdivision", "county"]]
   ];
@@ -2889,6 +2907,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     if (f === "gla" || f === "lot_sf") return int(v) + " sf";
     if (f === "year_built" || f === "levels") return String(v);
     if (f === "pool") return v ? "Yes" : "No";
+    if (f === "end_unit") return v ? "End" : "Interior";
     if (f === "sale_age") return int(v) + " days";
     return A.fmtVal(f, v);
   }
@@ -3009,7 +3028,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     function countOk(f) { return rows.filter(function (r) { return fin(r[f]); }).length; }
     var lines = [["Close price", S.map.sale_price >= 0, rows.filter(function (r) { return r.sale_price > 1000; }).length],
       ["Closing date", S.map.close_date >= 0, countOk("sale_date")], ["Contract date", S.map.contract_date >= 0, countOk("contract_date")]];
-    PRICED.concat(CONTROLS).forEach(function (f) { lines.push([FDEF[f].label, rows.some(function (r) { return fin(r[f]); }), countOk(f), f]); });
+    PRICED.concat(CONTROLS).forEach(function (f) { if (f === "end_unit" && !rows.some(function (r) { return fin(r[f]); })) return; lines.push([FDEF[f].label, rows.some(function (r) { return fin(r[f]); }), countOk(f), f]); });
     var body = lines.map(function (l) {
       var unk = n - l[2], isVar = l[3] && (PRICED.indexOf(l[3]) >= 0 || CONTROLS.indexOf(l[3]) >= 0);
       return [l[0], l[1] ? "yes" : "no", l[1] ? int(l[2]) : "", l[1] ? int(unk) : "",
@@ -3027,6 +3046,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     var fb = clear($("feat-boxes")), cb = clear($("ctrl-boxes"));
     PRICED.forEach(function (f) {
       var ok = inData(f), id = "use-" + f;
+      if (f === "end_unit" && (!S.rows.length || !ok)) return;   // townhouse-only line: shown automatically when End/Interior is in the export
       fb.appendChild(h("label", { class: "check" }, h("input", { type: "checkbox", id: id, checked: ok && (S["use_" + f] !== false), disabled: !ok,
         onchange: function (e) { S["use_" + f] = e.target.checked; renderSubject(); renderComps(); updateChecklist(); } }), h("span", { text: SHORT[f] + (ok ? "" : " (not in file)") })));
     });
@@ -3036,7 +3056,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
         onchange: function (e) { S["ctl_" + f] = e.target.checked; } }), h("span", { text: SHORT[f] + (ok ? "" : " (not in file)") })));
     });
   }
-  function usedFeatures() { return PRICED.filter(function (f) { var b = document.getElementById("use-" + f); return b ? b.checked && !b.disabled : S["use_" + f] !== false; }); }
+  function usedFeatures() { return PRICED.filter(function (f) { if (f === "end_unit" && (!S.rows.length || !inData(f))) return false; var b = document.getElementById("use-" + f); return b ? b.checked && !b.disabled : S["use_" + f] !== false; }); }
   function usedControls() { return CONTROLS.filter(function (f) { var b = document.getElementById("ctl-" + f); return b ? b.checked && !b.disabled : S["ctl_" + f] !== false; }); }
 
   // ------------------------------------------------------------- 02b adjustment pool and FHFA
@@ -3206,7 +3226,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
         EDIT_FIELDS.forEach(function (ef) {
           var key = ef[0], v = r[key], shown = ef[2] === "date" ? (fin(v) ? A.dayStr(v) : "") : (ef[2] === "num" ? (fin(v) ? String(v) : "") : (v || ""));
           var inp = h("input", { type: ef[2] === "date" ? "date" : ef[2] === "num" ? "number" : "text", value: shown, class: ef[2] === "text" ? null : "mono-in",
-            onchange: function () { var x = inp.value; c.over[key] = ef[2] === "date" ? A.dayNum(x) : ef[2] === "num" ? A.num(x) : x.trim(); renderComps(); updateChecklist(); } });
+            onchange: function () { var x = inp.value; c.over[key] = ef[2] === "date" ? A.dayNum(x) : ef[2] === "num" ? A.num(x) : x.trim(); c.dirty = true; updateChecklist(); } });
           grid.appendChild(h("label", { class: "field" }, h("span", { class: "l", text: ef[1] }), inp));
         });
         usedFeatures().concat(CONTROLS).forEach(function (f) {
@@ -3247,13 +3267,17 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
   }
   function gatherOpts() {
     var pct = A.num($("r-flip-pct").value), cut = A.num($("a-cut").value);
+    var glaSfRaw = $("a-gla-sf").value.trim(), glaSf = glaSfRaw === "" ? null : A.num(glaSfRaw);
+    var hbRaw = $("a-hb-ratio").value.trim(), hbRatio = hbRaw === "" ? null : A.num(hbRaw);
     return {
       effectiveDate: $("eff").value, dateBasis: $("clock").value, trimContractEdge: $("r-trim").checked, excludeAfterEffective: $("r-after").checked, cutoffBasis: "close",
       features: usedFeatures(), controls: usedControls(), location: "",
       excludeSaleTypes: $("r-types").value.split(",").map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean),
       excludeFlips: $("r-flip").checked, flipDays: A.num($("r-flip-days").value) || 365, flipRatio: 1 + (fin(pct) ? pct : 20) / 100,
       excludeUnexposed: $("r-exposed").checked, subjectIsNew: $("r-new").checked,
-      countWeightCut: $("w-list").checked ? (fin(cut) && cut > 0 ? cut : 2) : 1e9, clipForSelection: $("w-list").checked, huberK: $("w-price").checked ? 1.345 : 1e9,
+      countWeightCut: $("w-list").checked ? (fin(cut) && cut > 0 ? cut : 2) : 1e9, lumpedWeight: $("w-list").checked ? 0.5 : 1, clipForSelection: $("w-list").checked, huberK: $("w-price").checked ? 1.345 : 1e9,
+      glaNoAdjustSf: glaSf !== null && fin(glaSf) ? glaSf : null, bedroomGlaRule: $("a-bed-rule").checked,
+      halfBathRatio: hbRatio !== null && fin(hbRatio) ? hbRatio : null,
       minVary: Math.max(3, Math.round(A.num($("a-vary").value) || 10)),
       halfSamples: Math.max(0, Math.round(A.num($("a-hs").value) || 200)), masterSeed: Math.round(A.num($("a-seed").value) || 20260606),
       timeGapDays: fin(A.num($("a-gap").value)) ? A.num($("a-gap").value) : 91,
@@ -3311,7 +3335,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
   // ------------------------------------------------------------- results helpers
   function baseStatus(L) {
     var s = L.status || "";
-    if (/^SUPPORTED, SIZE VARIABLE/.test(s)) return { cls: "mid", icon: "tilde", label: "Size variable", sym: "~" };
+    if (/^DIRECTIONAL|^SUPPORTED, SIZE VARIABLE/.test(s)) return { cls: "mid", icon: "tilde", label: "Directional", sym: "~" };
     if (/^SUPPORTED \(conditional/.test(s)) return { cls: "mid", icon: "tilde", label: "SE only, no refits", sym: "~" };
     if (/^SUPPORTED/.test(s)) return { cls: "ok", icon: "check", label: "Supported", sym: "✓" };
     if (/^UNSTABLE/.test(s)) return { cls: "warn", icon: "alert", label: "Unstable", sym: "!" };
@@ -3464,9 +3488,9 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
       sectionHead("Adjustment support grid", "Model amount for each line, with its half-sample range: the full procedure refit on " + res.settings.halfSamples + " random halves of the sales. The time line is the comp's price times the index change to the effective date; the other lines are priced on time-adjusted sales." +
         (rulesSf(res) !== null ? " Lines your grid rules leave out read Not adjusted, $0." : "") + " Enter your own grid adjustments to see whether each falls inside the range (a time line also takes a percent, like 8%)."),
       h("div", { class: "legend" },
-        legendItem("ok", "check", "Supported", "same sign in 90%+ of refits, range clear of $0"), legendItem("mid", "tilde", "Size variable", "60%+ same sign, or range reaches $0"), legendItem("warn", "alert", "Unstable", "under 60%"),
+        legendItem("ok", "check", "Supported", "same sign in 90%+ of refits, range clear of $0"), legendItem("mid", "tilde", "Directional", "60%+ same sign, range includes $0"), legendItem("warn", "alert", "Unstable", "under 60%"),
         legendItem("zero", "dash", "No difference", "same value or flat segment"), legendItem("na", "x", "Not enough data", "too few pool sales differ"),
-        rulesSf(res) !== null ? legendItem("zero", "dash", "Not adjusted", "grid rule: GLA " + int(rulesSf(res)) + " sf or less apart, or bedrooms the GLA adjustment covers") : null),
+        rulesSf(res) !== null ? legendItem("zero", "dash", "Not adjusted", "grid rule: GLA " + int(rulesSf(res)) + " sf or less apart, or same-direction bedrooms") : null),
       h("div", { class: "matrix-wrap" }, h("table", { class: "matrix" }, thead, tbody)),
       h("div", { class: "mygrid", id: "mygrid" }));
     return sec;
@@ -3543,8 +3567,8 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     if (a >= 1e6) s = (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + "M"; else if (a >= 1e3) s = (a / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "K"; else s = String(Math.round(a));
     s = s.replace(/\.0(?=[KM])/, ""); return (v < 0 ? "-$" : v > 0 ? "+$" : "$") + s;
   }
-  var AXIS = { gla: "GLA (sf)", lot_sf: "Site (sf)", beds_ag: "Bedrooms above grade", fb_ag: "Full baths above grade", hb_ag: "Half baths above grade", garage: "Garage spaces", carport: "Carport spaces", pool: "Pool (0 = no, 1 = yes)" };
-  var COUNTS = ["beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool"];
+  var AXIS = { gla: "GLA (sf)", lot_sf: "Site (sf)", end_unit: "End unit (0 = interior, 1 = end)", beds_ag: "Bedrooms above grade", fb_ag: "Full baths above grade", hb_ag: "Half baths above grade", garage: "Garage spaces", carport: "Carport spaces", pool: "Pool (0 = no, 1 = yes)" };
+  var COUNTS = ["beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool", "end_unit"];
   function axisVal(f, v) { if (f === "year_built") return String(Math.round(v)); return Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : String(+v.toFixed(2)); }
   function interp(pts, x) {
     var n = pts.length; if (!n) return NaN; if (n === 1) return pts[0][1];
@@ -3686,7 +3710,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
       h("div", { class: "keys" }, h("span", null, h("i", { class: "keyline" }), "model"), h("span", null, h("i", { class: "keydot sale" }), "sales (faint: less weight)"),
         h("span", null, h("i", { class: "keydot subj" }), "subject"), h("span", null, h("i", { class: "keydot" }), "comps")));
   }
-  function chartFeatures(res) { return res.features.filter(function (f) { return res.curves[f] && f !== "pool"; }); }
+  function chartFeatures(res) { return res.features.filter(function (f) { return res.curves[f] && f !== "pool" && f !== "end_unit"; }); }
   function curvesSection(res) {
     var feats = chartFeatures(res);
     if (!feats.length) return null;
@@ -3871,9 +3895,9 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     return res.bracketing.map(function (b) { return [b.label, fval(b.feature, b.subject), fin(b.compMin) ? fval(b.feature, b.compMin) + " to " + fval(b.feature, b.compMax) : "n/a", b.bracketed === null ? "n/a" : b.bracketed ? "yes" : "no", fval(b.feature, b.dataMin) + " to " + fval(b.feature, b.dataMax)]; });
   }
   function checksSection(res) {
-    var sec = h("div", { class: "section" }, sectionHead("Cross-checks", "Independent ways to look at the same adjustments, for the workfile and for cross-examination."));
-    sec.appendChild(h("details", { class: "more", open: true }, h("summary", null, "Simple-slope battery (other model effects removed)"),
-      h("div", { class: "inner" }, h("p", { class: "hint", text: "Per-unit slope of each priced line against prices with every other model effect taken out, by four methods. Agreement across methods is support; a spread is a warning. OLS here is unweighted, so a gap between it and the model shows how much the listing and price weights mattered." }),
+    var sec = h("div", { class: "section" }, sectionHead("Cross-checks", "Sensitivity and diagnostic checks on the model and comps, for the workfile and cross-examination."));
+    sec.appendChild(h("details", { class: "more", open: true }, h("summary", null, "Simple-slope battery (model partial residuals)"),
+      h("div", { class: "inner" }, h("p", { class: "hint", text: "Per-unit slope of each priced line against the model's partial residuals (holding every other MARS term fixed), by four methods. Because other effects come from this MARS fit, this is a single-variable sensitivity check rather than an independent regression; OLS here is unweighted, so a gap shows how much listing and price weights mattered." }),
         table(["Line", "MARS picked it", "OLS", "Theil-Sen", "Median (LAD)", "Grouped quintiles"], batteryRows(res), { num: [2, 3, 4, 5] }))));
     sec.appendChild(h("details", { class: "more" }, h("summary", null, "Bracketing"), h("div", { class: "inner" }, table(["Line", "Subject", "Comps", "Bracketed", "Modeled sales"], bracketRows(res)))));
     sec.appendChild(h("details", { class: "more", open: res.compDiag.some(function (c) { return c.listingWeight < 1; }) }, h("summary", null, "Comp check: how each comp sold against the model, and whether its listing looks off"),
@@ -3944,7 +3968,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
       ["Bathrooms", bathroomText(res).replace(/^Bathrooms: /, "")],
       ["Straight lines", straightText(res).replace(/^Straight lines \(no bends\): /, "")],
       ["Grid rules", rulesSentence(res) || "off (every line priced as the model gives it)"],
-      ["Listing weights", st.countWeightCut > 1e6 ? "off" : "count more than " + gfmtUI(st.countWeightCut) + " from typical for the size (median of the nearest " + res.weights.normK + " sales by GLA): weight " + gfmtUI(st.countWeightCut) + "/distance; lumped lower-level rooms x" + gfmtUI(st.lumpedWeight)],
+      ["Listing weights", (st.countWeightCut > 1e6 && st.lumpedWeight >= 1) ? "off" : "count more than " + gfmtUI(st.countWeightCut) + " from typical for the size (median of the nearest " + res.weights.normK + " sales by GLA): weight " + gfmtUI(st.countWeightCut) + "/distance; lumped lower-level rooms x" + gfmtUI(st.lumpedWeight)],
       ["Price weights", st.huberK > 1e6 ? "off" : "Huber, k = " + gfmtUI(st.huberK) + " robust SDs"],
       ["Time index", res.time.method],
       ["Adjustment pool", res.data.poolDesc.length ? res.data.poolDesc.join("; ") : "every clean sale (no ranges)"],
@@ -4148,7 +4172,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
   }
   function sheet(cls, kids) { return h("section", { class: "sheet" + (cls ? " " + cls : "") }, kids); }
   function lines(arr) { var out = []; arr.forEach(function (t, i) { if (i) out.push(h("br")); out.push(t); }); return out; }
-  var RATE_UNIT = { lot_sf: "sf of site", gla: "sf of GLA", beds_ag: "bedroom", fb_ag: "full bath", hb_ag: "half bath", garage: "space", carport: "space", pool: "pool" };
+  var RATE_UNIT = { lot_sf: "sf of site", end_unit: "end unit", gla: "sf of GLA", beds_ag: "bedroom", fb_ag: "full bath", hb_ag: "half bath", garage: "space", carport: "space", pool: "pool" };
   function rateRows(res) {
     var freq = res.model.hsFreq || {};
     var grp = function (f) { return lineGroupOf(res, f); };
@@ -4158,7 +4182,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
       var segs = res.segments.filter(function (s) { return s.feature === f && s.inModel; }), b = res.battery.filter(function (x) { return x.feature === grp(f); })[0];
       var sc = f === "hb_ag" && grp(f) !== f ? res.bathrooms.ratio : 1;
       var thin = res.thin.indexOf(f) >= 0;
-      var model = thin ? ["not enough data"] : !segs.length ? ["not priced"] : segs.map(function (s) { return A.fmtRate(s.slope) + (f === "pool" ? "" : s.from === s.to ? " at " + axisVal(f, s.from) : " from " + axisVal(f, s.from) + " to " + axisVal(f, s.to)); });
+      var model = thin ? ["not enough data"] : !segs.length ? ["not priced"] : segs.map(function (s) { return A.fmtRate(s.slope) + (f === "pool" || f === "end_unit" ? "" : s.from === s.to ? " at " + axisVal(f, s.from) : " from " + axisVal(f, s.from) + " to " + axisVal(f, s.to)); });
       var r = function (v) { return fin(v) ? A.fmtRate(v * sc) : "n/a"; };
       var lab = (A.LABELS[f] || f) + (grp(f) !== f && f === "hb_ag" ? " (" + gfmtUI(Math.round(1000 * res.bathrooms.ratio) / 10) + "% of a full bath)" : "");
       return [lab, RATE_UNIT[f] || A.unitOf(f), h("span", { class: "segs" }, lines(model)), thin ? "" : picked(f),
@@ -4245,7 +4269,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     Array.prototype.forEach.call(tb.querySelectorAll("tbody tr"), function (tr) { tr.children[2].className = "seg"; });
     var feats = chartFeatures(res);
     return sheet("", [h("h2", { text: "Per-unit rates and value curves" }),
-      h("p", { class: "hint", text: "The model rate is the MARS slope on each segment between knots, from the weighted refit; the grid amounts are these rates applied between the subject's and each comp's value. The four simple slopes are cross-checks on the same sales with every other model effect taken out: OLS and Theil-Sen are unweighted, the median slope resists outliers, grouped compares quintile means. Agreement is support; a spread is a warning. MARS picked it: whether MARS chose the variable in the full model, and in what share of the half-sample refits (a variable it leaves out goes back in as a straight line; one it rarely picks rests on a weak signal)." }),
+      h("p", { class: "hint", text: "The model rate is the MARS slope on each segment between knots, from the weighted refit; the grid amounts are these rates applied between the subject's and each comp's value. The four simple slopes are single-variable sensitivity checks on this model's partial residuals (holding every other MARS term fixed): OLS and Theil-Sen are unweighted, the median slope resists outliers, grouped compares quintile means. MARS picked it: whether MARS chose the variable in the full model, and in what share of the half-sample refits (a variable it leaves out goes back in as a straight line; one it rarely picks rests on a weak signal)." }),
       t,
       feats.length ? h("p", { class: "hint", text: "Each curve is the model's price contribution of one line, set to zero at the subject. A comp above zero gets a minus adjustment of that height. Dots are pool sales with every other effect removed; faint dots are listings that carry less weight." }) : null,
       feats.length ? h("div", { class: "charts" }, feats.map(function (f) { return curveChart(res, f, { static: true }); })) : null]);
@@ -4390,7 +4414,7 @@ if (typeof module !== "undefined") module.exports = MarsAnalysis;
     POOL.forEach(function (p) { [p[1], p[2]].forEach(function (id) { $(id).addEventListener("input", function () { updatePoolCount(); updateChecklist(); }); }); });
     $("pr-subject").addEventListener("click", function () {
       var g = A.num(S.subject.gla), yb = A.num(S.subject.year_built);
-      if (!fin(g) && !fin(yb)) { toast("Enter the subject's GLA or year built first (step 03)"); return; }
+      if (!fin(g) && !fin(yb)) { toast("Enter the subject's GLA or year built first (step 01)"); return; }
       if (fin(g)) { $("pr-gla-lo").value = Math.max(0, Math.round(g - 500)); $("pr-gla-hi").value = Math.round(g + 500); }
       if (fin(yb)) { $("pr-yb-lo").value = Math.round(yb - 15); $("pr-yb-hi").value = Math.round(yb + 15); }
       updatePoolCount(); updateChecklist(); toast("Ranges set from the subject; adjust them to your market");

@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # =============================================================================
-# MARS / Regression Adjustment Support: Reference Implementation v2.5.0
+# MARS / Regression Adjustment Support: Reference Implementation v2.5.2
 # DC Metro Appraisals
 # =============================================================================
 # Computes adjustment SUPPORT only. It produces no indicated value, no
@@ -103,6 +103,12 @@
 # data trail, reproducibility table or pool listings in print). Nothing in this
 # script's calculations or outputs changed; only the version number.
 #
+# v2.5.2: townhouse end-unit detection (End vs Interior from Structure Type or
+# end_unit, auto-added when present), lot_sf <= 0 treated as unknown/impossible,
+# broader finished-basement text match, UTF-8 BOM stripping and index-based comp
+# matching in R, DIRECTIONAL (RANGE INCLUDES $0) status wording, and updated
+# appraiser grid-rule prose.
+#
 # USAGE
 #   Rscript mars_adjustment_support.R <sales.csv> <subject.csv> <comps> <out_dir> [config.json]
 #
@@ -129,7 +135,7 @@
 # =============================================================================
 
 suppressMessages({ library(earth); library(jsonlite) })
-ENGINE_VERSION <- "2.5.1"
+ENGINE_VERSION <- "2.5.2"
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) stop("Usage: Rscript mars_adjustment_support.R sales.csv subject.csv comps.txt[,comps.csv] out_dir [config.json]")
@@ -152,7 +158,7 @@ cfg <- list(
   half_bath_ratio = 0.5,              # bathrooms are one count: full + half_bath_ratio x half (null = price them separately)
   gla_no_adjust_sf = 100,             # grid rule: a GLA difference of this many sf or less is not adjusted (null = rules off)
   bedroom_gla_rule = TRUE,            # grid rule: beyond it, bedrooms are adjusted only when they run opposite to GLA
-  linear_only = c("beds_ag", "fb_ag", "hb_ag", "carport"),   # straight lines (the pooled bathroom count always is)
+  linear_only = c("beds_ag", "fb_ag", "hb_ag", "carport", "end_unit"),   # straight lines (the pooled bathroom count always is)
   location = "",                      # "" = the whole export is one market (default); a column name turns location on
   location_min_n = 5L,                # levels with fewer sales are pooled into OTHER
   min_vary = 10L,                     # a line needs this many pool sales that differ from the most common value
@@ -172,7 +178,7 @@ cfg <- list(
   time_gap_days = 91L,                # most recent modeled sale more than this many days before
                                       # the effective date: time lines are flagged as extrapolated
                                       # (91 days = the 1004MC "current 3 months" period)
-  expected_positive = c("gla", "lot_sf", "beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool"),
+  expected_positive = c("gla", "lot_sf", "end_unit", "beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool"),
                                       # features where more normally adds value: a segment running the other
                                       # way gets a review flag (no change to amounts)
   pool_ranges = list(),               # adjustment pool: e.g. list(gla = c(2200, 3200), year_built = c(1985, 2015),
@@ -185,6 +191,7 @@ cfg <- list(
   time_screen_ratio = 3               # price screen: a sale more than 3x above or below the time model's estimate is
                                       # a data error or not a market sale (listed, left out). 0 = off.
 )
+user_cfg <- list()
 if (length(args) >= 5) { user_cfg <- fromJSON(args[5]); cfg[names(user_cfg)] <- user_cfg }
 if (is.null(cfg$pool_ranges)) cfg$pool_ranges <- list()
 if (is.null(cfg$location)) cfg$location <- ""
@@ -219,11 +226,11 @@ fmt_val <- function(f, v) if (f %in% c("year_built", "levels")) as.character(v) 
 fmt_pct <- function(v, digits = 1) ifelse(is.na(v), "NA", paste0(ifelse(v >= 0, "+", "-"), formatC(abs(100 * v), format = "f", digits = digits), "%"))
 add_months <- function(d, k) { lt <- as.POSIXlt(d); lt$mon <- lt$mon + k; as.Date(lt) }
 month_days <- 30.4375
-LABELS <- c(time = "Market conditions (time)", gla = "Gross living area", lot_sf = "Site", beds_ag = "Bedrooms", fb_ag = "Full baths",
+LABELS <- c(time = "Market conditions (time)", gla = "Gross living area", lot_sf = "Site", end_unit = "End unit", beds_ag = "Bedrooms", fb_ag = "Full baths",
             hb_ag = "Half baths", garage = "Garage", carport = "Carport", pool = "Pool", year_built = "Year built", levels = "Levels", fin_bsmt = "Finished basement", location = "Location",
             bath_eq = "Bathrooms (per full bath)")
 label_of <- function(f) if (f %in% names(LABELS)) LABELS[[f]] else f
-UNITS <- c(gla = "sf", lot_sf = "sf", beds_ag = "bedroom", fb_ag = "full bath", hb_ag = "half bath", garage = "space", carport = "space",
+UNITS <- c(gla = "sf", lot_sf = "sf", end_unit = "end unit", beds_ag = "bedroom", fb_ag = "full bath", hb_ag = "half bath", garage = "space", carport = "space",
            pool = "pool", year_built = "year", levels = "level", bath_eq = "full bath")
 unit_of <- function(f) if (f %in% names(UNITS)) UNITS[[f]] else "unit"
 COUNT_VARS <- c("beds_ag", "fb_ag", "hb_ag", "garage", "carport")
@@ -261,6 +268,19 @@ gcv_fn <- function(nterms, n, rss, penalty) {   # earth's GCV: effective paramet
 
 ## ---- Bright MLS (Spark) export mapping -----------------------------------------
 # Bedrooms and baths are ABOVE GRADE: the MLS total minus the lower-level count.
+read_csv_clean <- function(path) {
+  df <- read.csv(path, stringsAsFactors = FALSE, check.names = FALSE, colClasses = "character")
+  if (ncol(df)) names(df)[1] <- sub("^\ufeff|^\xef\xbb\xbf", "", names(df)[1])
+  df
+}
+parse_end_unit <- function(x) {
+  s <- trimws(as.character(x)); s[is.na(s)] <- ""
+  out <- rep(NA_integer_, length(s))
+  is_end <- grepl("\\b(end|corner)\\b", s, ignore.case = TRUE) | s == "1" | grepl("^(true|yes|y)$", s, ignore.case = TRUE)
+  is_int <- grepl("\\b(interior|middle|inside|center)\\b", s, ignore.case = TRUE) | s == "0" | grepl("^(false|no|n)$", s, ignore.case = TRUE)
+  out[is_end] <- 1L; out[!is_end & is_int] <- 0L
+  out
+}
 is_bright <- function(df) all(c("MLS Number", "Close Price", "Above Grade Finished SQFT") %in% names(df))
 map_bright <- function(r) {
   g <- function(col) if (col %in% names(r)) r[[col]] else rep(NA, nrow(r))
@@ -279,13 +299,17 @@ map_bright <- function(r) {
   garage_no <- toupper(trimws(as.character(g("Garage")))) %in% no
   gar <- to_num(g("Total Garage Spaces")); gar[is.na(gar) & garage_no] <- 0
   lot <- to_num(g("Lot Size SqFt")); la <- to_num(g("Lot Size Acres"))
-  fix <- (is.na(lot) | lot <= 0) & !is.na(la) & la > 0; lot[fix] <- la[fix] * 43560; lot <- rnd(lot)
+  fix <- (is.na(lot) | lot <= 0) & !is.na(la) & la > 0; lot[fix] <- la[fix] * 43560
+  lot[!is.na(lot) & lot <= 0] <- NA; lot <- rnd(lot)
   praw <- trimws(as.character(g("Pool"))); praw[is.na(praw)] <- ""
   pool <- if (hasc("Pool")) as.integer(grepl("yes - personal", tolower(praw)) | praw == "1" | toupper(praw) %in% c("TRUE", "Y")) else rep(NA_integer_, nrow(r))
+  eu_cols <- c("Structure Type", "Unit/Building Type", "Townhouse Type", "End Unit", "end_unit")
+  end_unit <- if (any(hasc(eu_cols))) parse_end_unit(gfirst(eu_cols)) else rep(NA_integer_, nrow(r))
   carport <- if (hasc("Attached Carport - # of Spaces") || hasc("Detached Carport - # of Spaces"))
     zero_if_blank(g("Attached Carport - # of Spaces")) + zero_if_blank(g("Detached Carport - # of Spaces")) else rep(NA_real_, nrow(r))
   bfs <- to_num(g("Below Grade Finished SQFT")); bty <- tolower(as.character(g("Basement Type"))); bty[is.na(bty)] <- ""
-  fin_b <- if (hasc("Below Grade Finished SQFT") || hasc("Basement Type")) as.integer((!is.na(bfs) & bfs > 0) | grepl("(fully|partially) finished", bty)) else rep(NA_integer_, nrow(r))
+  bsmt_fin_txt <- grepl("\\bfinished\\b", bty) & !grepl("\\b(un|not |non[- ]?)finished\\b", bty)
+  fin_b <- if (hasc("Below Grade Finished SQFT") || hasc("Basement Type")) as.integer((!is.na(bfs) & bfs > 0) | bsmt_fin_txt) else rep(NA_integer_, nrow(r))
   ll_blank <- if (has_ll) as.integer(blank(llb_raw) & blank(llf_raw) & blank(llh_raw)) else rep(NA_integer_, nrow(r))
   st <- toupper(as.character(g("Sale Type"))); st[is.na(st)] <- ""
   data.frame(
@@ -293,7 +317,7 @@ map_bright <- function(r) {
     sale_price = to_num(g("Close Price")),
     contract_date = as.character(g("Agreement of Sale/Signed Lease Date")),
     sale_date = as.character(g("Close Date")),
-    gla = to_num(g("Above Grade Finished SQFT")), beds_ag = beds, fb_ag = fb, hb_ag = hb, garage = gar, carport = carport, pool = pool, lot_sf = lot,
+    gla = to_num(g("Above Grade Finished SQFT")), beds_ag = beds, fb_ag = fb, hb_ag = hb, garage = gar, carport = carport, pool = pool, end_unit = end_unit, lot_sf = lot,
     year_built = to_num(g("Year Built")), levels = to_num(g("Levels/Stories")), fin_bsmt = fin_b, ll_blank = ll_blank,
     zip = as.character(g("Zip Code")),
     subdivision = toupper(trimws(as.character(g("Legal Subdivision")))),
@@ -309,7 +333,8 @@ alias_std <- function(df) {
   col <- function(cc) if (cc %in% nm) df[[cc]] else rep(NA, nr)
   if (any(c("lot_sf", "lot_ac") %in% nm)) {
     v <- to_num(col("lot_sf")); la <- to_num(col("lot_ac"))
-    fix <- (is.na(v) | v <= 0) & !is.na(la) & la > 0; v[fix] <- la[fix] * 43560; df$lot_sf <- rnd(v)
+    fix <- (is.na(v) | v <= 0) & !is.na(la) & la > 0; v[fix] <- la[fix] * 43560
+    v[!is.na(v) & v <= 0] <- NA; df$lot_sf <- rnd(v)
   }
   if (!"beds_ag" %in% nm) {
     bt <- if ("bedrooms" %in% nm) col("bedrooms") else if ("beds" %in% nm) col("beds") else NULL
@@ -327,10 +352,12 @@ alias_std <- function(df) {
   } else df$hb_ag <- if ("hb_ag" %in% nm) zero_if_blank(col("hb_ag")) else NA_real_
   if ("pool" %in% nm) { praw <- trimws(as.character(col("pool"))); praw[is.na(praw)] <- ""
     df$pool <- as.integer(grepl("yes - personal", tolower(praw)) | praw == "1" | toupper(praw) %in% c("TRUE", "Y")) }
+  if ("end_unit" %in% nm) df$end_unit <- parse_end_unit(col("end_unit"))
   if ("carport" %in% nm) df$carport <- zero_if_blank(col("carport"))
   if (!"fin_bsmt" %in% nm && any(c("bg_fin_sf", "bsmt_fin_sf", "basement_type") %in% nm)) {
     bfs <- to_num(if ("bg_fin_sf" %in% nm) col("bg_fin_sf") else col("bsmt_fin_sf")); bty <- tolower(as.character(col("basement_type"))); bty[is.na(bty)] <- ""
-    df$fin_bsmt <- as.integer((!is.na(bfs) & bfs > 0) | grepl("(fully|partially) finished", bty))
+    bsmt_fin_txt <- grepl("\\bfinished\\b", bty) & !grepl("\\b(un|not |non[- ]?)finished\\b", bty)
+    df$fin_bsmt <- as.integer((!is.na(bfs) & bfs > 0) | bsmt_fin_txt)
   }
   ll_cols <- intersect(c("bg_bedrooms", "bg_full_baths", "bg_baths", "bg_half_baths"), nm)
   if (!"ll_blank" %in% nm && length(ll_cols)) {
@@ -341,13 +368,13 @@ alias_std <- function(df) {
 }
 
 ## ---- Load inputs -------------------------------------------------------------
-raw <- read.csv(sales_path, stringsAsFactors = FALSE, check.names = FALSE, colClasses = "character")
-sales <- if (is_bright(raw)) { note("Raw Bright MLS export detected; mapped to standard schema (bedrooms and baths above grade; blank garage, half bath and carport = 0)."); map_bright(raw) } else alias_std(raw)
-num_cols <- c("sale_price", "gla", "beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool", "lot_sf", "year_built", "levels", "fin_bsmt", "ll_blank")
+raw <- read_csv_clean(sales_path)
+sales <- if (is_bright(raw)) { note("Raw Bright MLS export detected; mapped to standard schema (bedrooms and baths above grade; blank half bath, carport and Garage=No spaces = 0)."); map_bright(raw) } else alias_std(raw)
+num_cols <- c("sale_price", "gla", "beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool", "end_unit", "lot_sf", "year_built", "levels", "fin_bsmt", "ll_blank")
 for (cn in intersect(num_cols, names(sales))) sales[[cn]] <- to_num(sales[[cn]])
 for (cn in c("zip", "subdivision", "sale_type", "address", "mls_id")) if (cn %in% names(sales)) sales[[cn]] <- as.character(sales[[cn]])
 
-subject <- alias_std(read.csv(subject_path, stringsAsFactors = FALSE, check.names = FALSE, colClasses = "character"))
+subject <- alias_std(read_csv_clean(subject_path))
 if (nrow(subject) != 1) stop("subject.csv must contain exactly one row")
 if (!"effective_date" %in% names(subject) || blank(subject$effective_date)) stop("subject.csv must include effective_date (YYYY-MM-DD). It is required.")
 eff_date <- to_date(subject$effective_date)
@@ -359,7 +386,7 @@ comp_ids <- character(0); extra_comps <- NULL
 for (p in strsplit(comps_arg, ",")[[1]]) {
   p <- trimws(p)
   if (grepl("\\.csv$", p, ignore.case = TRUE)) {
-    ec <- read.csv(p, stringsAsFactors = FALSE, check.names = FALSE, colClasses = "character")
+    ec <- read_csv_clean(p)
     ec <- if (is_bright(ec)) map_bright(ec) else alias_std(ec)
     for (cn in intersect(num_cols, names(ec))) ec[[cn]] <- to_num(ec[[cn]])
     extra_comps <- rbind(extra_comps, ec[, intersect(names(ec), names(sales)), drop = FALSE])
@@ -376,8 +403,14 @@ if (!date_col %in% names(sales) || all(blank(sales[[date_col]]))) {
 }
 date_label <- if (date_col == "contract_date") "contract date" else "closing date"
 present <- function(f) f %in% names(sales) && any(!is.na(suppressWarnings(as.numeric(sales[[f]]))))
-features <- cfg$features[vapply(cfg$features, present, logical(1))]
-for (f in setdiff(cfg$features, features)) note("Not in this file, so not priced: %s.", label_of(f))
+req_features <- cfg$features
+# Auto-include end_unit on townhouse exports when Structure Type / end_unit marks End vs Interior and caller didn't override features
+if (!("features" %in% names(user_cfg)) && !("end_unit" %in% req_features) && present("end_unit")) {
+  lot_at <- match("lot_sf", req_features)
+  req_features <- if (!is.na(lot_at)) append(req_features, "end_unit", after = lot_at) else c("end_unit", req_features)
+}
+features <- req_features[vapply(req_features, present, logical(1))]
+for (f in setdiff(req_features, features)) note("Not in this file, so not priced: %s.", label_of(f))
 controls <- setdiff(cfg$controls, features); controls <- controls[vapply(controls, present, logical(1))]
 # data_vars: the fields as recorded (cleaning, listing check, time index, data fingerprint).
 # model_vars: the adjustment model's columns. With half_bath_ratio set, full and half baths enter
@@ -436,6 +469,7 @@ if (date_col == "contract_date" && isTRUE(cfg$trim_contract_edge) && "sale_date"
          "contract dated before the first closing in the file (only slow closings visible for that period)") }
 }
 mark(!is.na(sales$gla) & sales$gla <= 0, "impossible GLA")
+if ("lot_sf" %in% names(sales)) mark(!is.na(sales$lot_sf) & sales$lot_sf <= 0, "impossible site size")
 mark(!is.na(yb_all) & (yb_all < 1700 | yb_all > 2100), "impossible year built")
 for (f in data_vars) mark(is.na(sales[[f]]), sprintf("unknown %s (left blank on a property where blank is not 'none')", tolower(label_of(f))))
 loc_var <- if (is.null(cfg$location) || cfg$location == "" || !cfg$location %in% names(sales) || all(blank(sales[[cfg$location]]))) "" else cfg$location
@@ -706,7 +740,7 @@ if (length(thin_priced)) note("Not enough data to price: %s. A line needs %d; th
 soft_sf <- suppressWarnings(as.numeric(unlist(cfg$gla_no_adjust_sf)))[1]
 rules_on <- isTRUE(is.finite(soft_sf)) && "gla" %in% features
 rules_text <- if (!rules_on) "" else paste0(sprintf("a GLA difference of %s sf or less gets no GLA adjustment", fmt_num(soft_sf)),
-  if (isTRUE(cfg$bedroom_gla_rule) && "beds_ag" %in% features) sprintf(". More than %s sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment covers it. At %s sf or less, the bedroom line is adjusted whenever the counts differ", fmt_num(soft_sf), fmt_num(soft_sf)) else "",
+  if (isTRUE(cfg$bedroom_gla_rule) && "beds_ag" %in% features) sprintf(". More than %s sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); when bedrooms move the same way as GLA, the bedroom line is left at $0 by appraiser grid rule. At %s sf or less, the bedroom line is adjusted whenever the counts differ", fmt_num(soft_sf), fmt_num(soft_sf)) else "",
   ". Bath lines are always adjusted.")
 if (rules_on) note("Grid rules: %s", rules_text)
 if (bath_pooled) note("Bathrooms: one count in the adjustment model, full baths plus %s x half baths (above grade), as a straight line. %s",
@@ -957,8 +991,8 @@ provisional_status <- function(est, lo, hi, ex) {
   if (isTRUE(ex)) s <- paste0(s, " | OUTSIDE MODELED DATA RANGE: extrapolated")
   s
 }
-time_line <- function(cr) {
-  rec_line <- list(comp_mls = cr$mls_id, comp_address = cr$address, line = "time",
+time_line <- function(cr, ci) {
+  rec_line <- list(.comp_i = ci, comp_mls = cr$mls_id, comp_address = cr$address, line = "time",
                    subject_value = format(eff_date), comp_value = if (is.na(cr$date_used)) "NA" else format(cr$date_used))
   if (is.na(cr$sale_age) || is.na(cr$price_comp))
     return(c(rec_line, list(adjustment = NA, se_cond = NA, se_hc1 = NA, low = NA, high = NA, boot_low = NA, boot_high = NA,
@@ -992,7 +1026,7 @@ grid_rule <- function(f, cr) {
   if (!isTRUE(cfg$bedroom_gla_rule)) return("")
   db <- suppressWarnings(as.numeric(cr[["beds_ag"]])) - subj_df$beds_ag[1]
   if (length(db) != 1 || is.na(db) || db == 0 || abs(dg) <= soft_sf || sign(db) != sign(dg)) return("")
-  sprintf("NOT ADJUSTED: comp is %s sf %s with %s %s %s; the GLA adjustment covers it (adjusting both would double count)",
+  sprintf("NOT ADJUSTED: comp is %s sf %s with %s %s %s; appraiser grid rule (GLA adjusted first; same-direction bedroom not adjusted separately)",
           fmt_num(abs(dg)), if (dg > 0) "bigger" else "smaller", fmt_num(abs(db)), if (db > 0) "more" else "fewer", if (abs(db) == 1) "bedroom" else "bedrooms")
 }
 comp_X <- lapply(seq_len(nrow(comp_rows)), function(i) {
@@ -1007,7 +1041,7 @@ bs_subj <- basis_of(mterms, X_subj)
 lines <- list(); time_row <- integer(nrow(comp_rows))
 for (i in seq_len(nrow(comp_rows))) {
   cr <- comp_rows[i, ]
-  lines[[length(lines) + 1]] <- time_line(cr); time_row[i] <- length(lines)
+  lines[[length(lines) + 1]] <- time_line(cr, i); time_row[i] <- length(lines)
   cl <- comp_loc_of(cr)
   X_c <- comp_X[[i]]; bc <- basis_of(mterms, X_c)
   for (grp in line_keys) {
@@ -1016,7 +1050,7 @@ for (i in seq_len(nrow(comp_rows))) {
     sv <- if (is_loc) subj_loc else subj_df[1, grp]
     cv <- if (is_loc) cl$raw else suppressWarnings(as.numeric(cr[[grp]]))
     show <- function(v) if (is.numeric(v)) as.character(round(v, 4)) else as.character(v)
-    rec_line <- list(comp_mls = cr$mls_id, comp_address = cr$address, line = grp, subject_value = show(sv), comp_value = show(cv))
+    rec_line <- list(.comp_i = i, comp_mls = cr$mls_id, comp_address = cr$address, line = grp, subject_value = show(sv), comp_value = show(cv))
     empty <- list(adjustment = NA, se_cond = NA, se_hc1 = NA, low = NA, high = NA, boot_low = NA, boot_high = NA, knot_crossed = NA, extrapolated = NA, segment_math = "")
     zero_line <- list(adjustment = 0, se_cond = 0, se_hc1 = 0, low = 0, high = 0, boot_low = NA, boot_high = NA, knot_crossed = FALSE, extrapolated = FALSE, segment_math = "")
     na_comp <- if (is_loc) !cl$known else (length(cv) == 0 || is.na(cv))
@@ -1073,7 +1107,7 @@ hs_apply <- function(grid, r, v) {   # half-sample range and status for grid row
     grid$half_sample_share_nonzero[r] <- round(nz / nh, 3); grid$half_sample_same_sign[r] <- round(ns / nh, 3)
     if (abs(grid$adjustment[r]) >= 0.5) {   # integer thresholds: 90% and 60% of the half-samples
       clear0 <- if (grid$adjustment[r] > 0) q[[1]] > 0.5 else q[[2]] < -0.5   # SUPPORTED also needs the range clear of $0
-      base <- if (10 * ns >= 9 * nh && clear0) "SUPPORTED" else if (10 * ns >= 6 * nh) "SUPPORTED, SIZE VARIABLE" else
+      base <- if (10 * ns >= 9 * nh && clear0) "SUPPORTED" else if (10 * ns >= 6 * nh) "DIRECTIONAL (RANGE INCLUDES $0)" else
               sprintf("UNSTABLE: same sign in only %d of %d half-samples", as.integer(ns), as.integer(nh))
       grid$status[r] <- paste(c(base, if (isTRUE(grid$extrapolated[r])) "OUTSIDE MODELED DATA RANGE: extrapolated"), collapse = " | ")
     } }
@@ -1109,7 +1143,7 @@ if (B_boot > 0) {
   boot_freq <- round(freq / B_boot, 3)
   for (r in seq_len(nrow(grid))) {
     if (!grid$feature[r] %in% model_lines) next
-    ci <- match(grid$comp_mls[r], comp_rows$mls_id)
+    ci <- grid$.comp_i[r]
     grid <- hs_apply(grid, r, boot_adj[, ci, grid$feature[r]])
   }
   msg("Half-sample stability: %d refits of the full procedure on n = %d", B_boot, half)
@@ -1189,7 +1223,7 @@ if (mix_shift) note("Mix shift: new construction was %s%% to %s%% of the sales p
 ## ---- FHFA check: the same FHFA periods compared on both series ---------------------------
 fhfa_out <- NULL
 if (!is.null(cfg$fhfa)) {
-  fv <- if (!is.null(cfg$fhfa$csv)) { x <- read.csv(cfg$fhfa$csv, stringsAsFactors = FALSE, check.names = FALSE, colClasses = "character")
+  fv <- if (!is.null(cfg$fhfa$csv)) { x <- read_csv_clean(cfg$fhfa$csv)
           data.frame(date = x[[1]], value = x[[2]], stringsAsFactors = FALSE) } else as.data.frame(cfg$fhfa$values, stringsAsFactors = FALSE)
   fv$date <- to_date(fv$date); fv$value <- to_num(fv$value)
   fv <- fv[!is.na(fv$date) & !is.na(fv$value) & fv$value > 0, , drop = FALSE]; fv <- fv[order(fv$date), , drop = FALSE]
@@ -1245,7 +1279,7 @@ if (isTRUE(cfg$leave_comps_out)) {
       tgl <- groups_of(ml$terms); bsl <- basis_of(ml$terms, X_subj); inf_rows <- list()
       for (r in seq_len(nrow(grid))) {
         if (!grid$feature[r] %in% model_lines || is.na(grid$adjustment[r])) next
-        ci <- match(grid$comp_mls[r], comp_rows$mls_id); fr <- grid$feature[r]; lgr <- line_group(fr); idx <- which(tgl == lgr)
+        ci <- grid$.comp_i[r]; fr <- grid$feature[r]; lgr <- line_group(fr); idx <- which(tgl == lgr)
         bcl <- basis_of(ml$terms, if (lgr != fr) line_X[[ci]][[fr]] else comp_X[[ci]]); v <- if (length(idx)) sum((bsl[1, idx] - bcl[1, idx]) * ml$terms$coef[idx]) else 0
         if (is.na(v)) next
         grid$leave_comps_out[r] <- v
@@ -1382,6 +1416,7 @@ data_hash <- sha256(paste(apply(canon_m, 1, paste, collapse = ","), collapse = "
 cfg_hash <- sha256(as.character(toJSON(cfg, auto_unbox = TRUE, null = "null")))
 num_round <- function(df) { for (cn in names(df)) if (is.numeric(df[[cn]])) df[[cn]] <- round(df[[cn]], 2); df }
 excl_all <- if (nrow(pool_out)) rbind(excl, pool_out[, names(excl)]) else excl
+grid$.comp_i <- NULL
 write.csv(num_round(grid), file.path(stage_dir, "comp_grid.csv"), row.names = FALSE)
 write.csv(segments, file.path(stage_dir, "segments.csv"), row.names = FALSE)
 write.csv(time_index, file.path(stage_dir, "time_index.csv"), row.names = FALSE)

@@ -15,15 +15,15 @@ const ok = (cond, ...m) => { checked++; if (!cond) fail(...m); };
 
 const EXPECT = {   // [GLA line, bedroom line]: 'adj' = priced by the model, 'same' = no model difference, otherwise the exact status
   RULE01: ['adj', 'adj'],
-  RULE02: ['adj', 'NOT ADJUSTED: comp is 160 sf bigger with 1 more bedroom; the GLA adjustment covers it (adjusting both would double count)'],
+  RULE02: ['adj', 'NOT ADJUSTED: comp is 160 sf bigger with 1 more bedroom; appraiser grid rule (GLA adjusted first; same-direction bedroom not adjusted separately)'],
   RULE03: ["NOT ADJUSTED: comp GLA is 50 sf smaller than the subject's; 100 sf or less gets no GLA adjustment", 'adj'],
   RULE04: ["NOT ADJUSTED: comp GLA is 80 sf bigger than the subject's; 100 sf or less gets no GLA adjustment", 'adj'],
   RULE05: ['adj', 'adj'],
-  RULE06: ['adj', 'NOT ADJUSTED: comp is 200 sf smaller with 1 fewer bedroom; the GLA adjustment covers it (adjusting both would double count)'],
+  RULE06: ['adj', 'NOT ADJUSTED: comp is 200 sf smaller with 1 fewer bedroom; appraiser grid rule (GLA adjusted first; same-direction bedroom not adjusted separately)'],
   RULE07: ["NOT ADJUSTED: comp GLA is 100 sf smaller than the subject's; 100 sf or less gets no GLA adjustment", 'adj'],
-  RULE08: ['adj', 'NOT ADJUSTED: comp is 101 sf bigger with 1 more bedroom; the GLA adjustment covers it (adjusting both would double count)'],
+  RULE08: ['adj', 'NOT ADJUSTED: comp is 101 sf bigger with 1 more bedroom; appraiser grid rule (GLA adjusted first; same-direction bedroom not adjusted separately)'],
   RULE09: ['same', 'adj'],
-  RULE10: ['adj', 'NOT ADJUSTED: comp is 101 sf bigger with 2 more bedrooms; the GLA adjustment covers it (adjusting both would double count)'],
+  RULE10: ['adj', 'NOT ADJUSTED: comp is 101 sf bigger with 2 more bedrooms; appraiser grid rule (GLA adjusted first; same-direction bedroom not adjusted separately)'],
   RULE11: ['adj', 'same'],
   RULE12: ['NOT EXTRACTABLE: comp value missing (never imputed)', 'adj']
 };
@@ -41,9 +41,9 @@ const EXPECT = {   // [GLA line, bedroom line]: 'adj' = priced by the model, 'sa
   const on = await A.run(sales, subject, comps, Object.assign({}, base));
   const off = await A.run(sales, subject, comps, Object.assign({}, base, { glaNoAdjustSf: null }));
   const line = (res, id, key) => { const ci = res.comps.findIndex(c => c.mls_id === id); return res.grid.find(L => L.comp === ci && L.key === key); };
-  const isModel = s => /^(SUPPORTED|UNSTABLE|DIRECTION NOT RESOLVED)/.test(s);
+  const isModel = s => /^(SUPPORTED|DIRECTIONAL|UNSTABLE|DIRECTION NOT RESOLVED)/.test(s);
 
-  ok(on.version === '2.5.1', 'engine version', on.version);
+  ok(on.version === '2.5.2', 'engine version', on.version);
   ok(on.gridRules.on === true && on.gridRules.glaNoAdjustSf === 100 && on.gridRules.bedroomGlaRule === true, 'grid rules on by default', JSON.stringify(on.gridRules));
   ok(off.gridRules.on === false, 'grid rules off with glaNoAdjustSf null', JSON.stringify(off.gridRules));
   ok(on.notes.some(t => /^Grid rules: a GLA difference of 100 sf or less gets no GLA adjustment\./.test(t)), 'grid rules run note');

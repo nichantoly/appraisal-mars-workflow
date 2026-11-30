@@ -1,6 +1,6 @@
-# MARS / Regression Adjustment Support (v2.5.1)
+# MARS / Regression Adjustment Support (v2.5.2)
 
-Adjustment support for residential sales-comparison grids, pulled from your own MLS export. It prices the lines an appraiser actually adjusts: site (in dollars per square foot of lot), bedrooms, full baths and half baths (above grade), GLA, garage spaces, carport spaces and pool, plus a percent market-conditions (time) line from a quality-adjusted index built on every sale in the export. MARS (multivariate adaptive regression splines, the R `earth` package) finds where each curve bends. Built for litigation work, including divorce assignments with retrospective effective dates.
+Adjustment support for residential sales-comparison grids, pulled from your own MLS export. It prices the lines an appraiser actually adjusts: site (in dollars per square foot of lot), townhouse end unit (when the export marks End vs. Interior), bedrooms, full baths and half baths (above grade), GLA, garage spaces, carport spaces and pool, plus a percent market-conditions (time) line from a quality-adjusted index built on every sale in the export. MARS (multivariate adaptive regression splines, the R `earth` package) finds where each curve bends. Built for litigation work, including divorce assignments with retrospective effective dates.
 
 Two ways to run it. They give the same numbers to the cent:
 
@@ -12,6 +12,19 @@ Two ways to run it. They give the same numbers to the cent:
 The output is adjustment **support** only. It never produces an indicated value, a reconciled value or an opinion of value. The licensed appraiser selects every final adjustment.
 
 ---
+
+## What changed in v2.5.2: audit fixes, townhouse end-unit line, and UI/CI parity
+
+* **Townhouse end-unit line (`end_unit`).** Automatically detected from `Structure Type`, `Unit/Building Type`, `Townhouse Type`, or `End Unit` / `end_unit` (End/Corner = 1, Interior/Middle = 0) and priced as its own straight-line feature right after Site when present in the export. Site (`lot_sf`) stays independent so the appraiser can apply either or both where warranted. Single-family detached exports are unaffected.
+* **Honest directional status label.** Lines with 60%+ half-sample sign agreement whose 95% half-sample range still includes $0 now read `DIRECTIONAL (RANGE INCLUDES $0)` instead of `SUPPORTED, SIZE VARIABLE`.
+* **Defensible bedroom grid-rule wording.** `NOT ADJUSTED` bedroom lines now explain the appraiser's grid rule plainly ("appraiser grid rule (GLA adjusted first; same-direction bedroom not adjusted separately)") instead of claiming GLA "covers it."
+* **Bug fixes across JS, R, and the browser UI:**
+  * Turning off "Count listings that look off for less" in the browser now disables both the count-distance weight *and* the lumped-basement weight (`lumpedWeight: 1`).
+  * Zero/negative `lot_sf` values are no longer treated as valid 0 sf lots; they map to unknown/impossible site size and are excluded with a clear reason.
+  * `Basement Type` values like `"Finished"` or `"Walkout - Finished"` now set `fin_bsmt = 1` (without matching `"Unfinished"` / `"Not Finished"`).
+  * R script strips UTF-8 BOMs from Excel-saved CSVs and no longer breaks when a manual comp has a blank `mls_id`.
+  * Browser Advanced Settings now expose the GLA no-adjust threshold, half-bath ratio, and bedroom grid-rule toggle; comp metadata edits no longer steal input focus; and the demo-market toast points to step 01.
+  * Added `scripts/sync_docs.js` (`--check`) to keep `docs/index.html` locked in sync with `web/mars_engine.js` and `web/mars_analysis.js`, plus a GitHub Actions workflow running real R (`earth`) + Node parity and synthetic test gates.
 
 ## What changed in v2.5.1: the printed report ends at the sign-off
 
@@ -173,7 +186,8 @@ Pass `comps.txt,comps.csv` to combine MLS numbers with verified comp rows.
 | `beds_ag`, `fb_ag`, `hb_ag` | Bedrooms, full baths and half baths above grade. From a Bright export: Beds, Bathrooms Full and Bathrooms Half minus the Lower Levels Total fields (blank read as 0). |
 | `garage`, `carport` | Spaces. Blank in a Bright export means none. |
 | `pool` | 1 or 0 (private pool only: "Yes - Personal") |
-| `lot_sf` | Lot square feet (Lot Size SqFt, else acres x 43,560) |
+| `lot_sf` | Lot square feet (Lot Size SqFt, else acres x 43,560; 0 or negative treated as unknown/impossible) |
+| `end_unit` | Townhouse end/interior indicator (1 = End/Corner, 0 = Interior/Middle). Auto-detected from Bright's `Structure Type` when present; omitted on detached exports. |
 | `year_built`, `levels` | Background controls |
 | `fin_bsmt`, `ll_blank` | 1 or 0: finished basement; lower-level room fields all blank. Read from Bright's basement fields. Finished basement is a background control; both feed the listing check. |
 | `zip`, `subdivision`, `county` | Kept for the record; county picks the FHFA series. Location is off unless you name a column. |
@@ -235,9 +249,9 @@ Example (the 22406 test run):
 
 * **Time line:** the comp's price times the index change from its sale date to the effective date. A comp sold in a flat stretch gets $0 (NO MODEL DIFFERENCE) with its range still shown. Segment math lists each stretch of the index the comp's period crosses, in percent per month. In the browser grid you can type a percent (8%) or dollars.
 * Bath lines: the pooled per-bath rate times the full-bath difference, and half that rate times the half-bath difference. The half-bath line is never estimated on its own.
-* **NOT ADJUSTED**: the grid rules leave the line out, and the status says why: a GLA difference of 100 sf or less, or a bedroom difference that runs the same way as a GLA difference of more than 100 sf (the GLA adjustment covers it). The grid entry is $0; there is no model amount or range to test. Bath lines are never NOT ADJUSTED.
-* Feature lines: g(subject) minus g(comp) for that variable on time-adjusted prices, the standard grid direction, per sf of site, per bedroom, per bath, per sf of GLA, per garage or carport space, per pool. Knot safe: a line that crosses a knot is the sum of its segments, and the segment math is shown.
-* **SUPPORTED**: same sign in at least 90% of the half-sample refits and a half-sample range that stays clear of $0. **SUPPORTED, SIZE VARIABLE**: at least 60%, or 90% with a range that reaches $0. **UNSTABLE**: under 60%. **NOT ENOUGH DATA**: fewer than 10 pool sales differ from the most common value (subject and comp alike read NO MODEL DIFFERENCE instead). Nothing is filled in.
+* **NOT ADJUSTED**: the grid rules leave the line out, and the status says why: a GLA difference of 100 sf or less, or a bedroom difference that runs the same way as a GLA difference of more than 100 sf (appraiser grid rule: GLA adjusted first; same-direction bedroom not adjusted separately). The grid entry is $0; there is no model amount or range to test. Bath lines are never NOT ADJUSTED.
+* Feature lines: g(subject) minus g(comp) for that variable on time-adjusted prices, the standard grid direction, per sf of site, per end unit (townhouses), per bedroom, per bath, per sf of GLA, per garage or carport space, per pool. Knot safe: a line that crosses a knot is the sum of its segments, and the segment math is shown.
+* **SUPPORTED**: same sign in at least 90% of the half-sample refits and a half-sample range that stays clear of $0. **DIRECTIONAL (RANGE INCLUDES $0)**: at least 60% same sign, or 90%+ with a range that reaches/crosses $0. **UNSTABLE**: under 60%. **NOT ENOUGH DATA**: fewer than 10 pool sales differ from the most common value (subject and comp alike read NO MODEL DIFFERENCE instead). Nothing is filled in.
 * **OUTSIDE MODELED DATA RANGE**: the comp or subject sits beyond the modeled sales; the line is an extrapolation. **REVERSED SEGMENT**: a segment runs against the normal market direction (more GLA, site, rooms, garage and so on adding value). **FHFA CHECK**: FHFA's change over the comp's FHFA periods falls outside this index's half-sample range over the same periods. **COMP INFLUENCE**: with the report comps left out of the fit, the line moves outside its range. **OUTSIDE ITS RANGE**: the full-data amount falls outside its own half-sample range; the refits on half the sales do not reproduce it, so treat it as unsupported. A comp whose own listing fails the listing check is named in the run notes and the comp check. The amounts are never changed by a flag.
 
 ## Divorce and other retrospective assignments
@@ -257,7 +271,7 @@ Have your E&O carrier or an appraisal attorney review this block once before ado
 Ask the assistant to run the R script, not to estimate from the data:
 
 ```
-Run R/mars_adjustment_support.R (v2.5.1) from this repository on my files with the default
+Run R/mars_adjustment_support.R (v2.5.2) from this repository on my files with the default
 settings unless I say otherwise: sales.csv (my MLS export), subject.csv (effective date
 and subject features), comps.txt. Do not change the code and do not impute anything.
 Report comp_grid.csv line by line with the amount, half-sample range and status, list every
@@ -279,4 +293,4 @@ Never produce an indicated, reconciled or opinion-of-value figure.
 
 MARS: J. H. Friedman, "Multivariate Adaptive Regression Splines," *Annals of Statistics* 19(1), 1991. The `earth` R package by S. Milborrow, from whose source the JavaScript engine was reimplemented. Parameter recipe, the value-contribution adjustment convention and the CQA rank follow W. Craytor's open-source earthUI.
 
-*MARS / Regression Adjustment Support v2.5.1. MIT License.*
+*MARS / Regression Adjustment Support v2.5.2. MIT License.*
