@@ -1,9 +1,9 @@
-/* MARS adjustment-support analysis (browser port of mars_adjustment_support.R v2.3).
+/* MARS adjustment-support analysis (browser port of mars_adjustment_support.R v2.4).
    Requires MarsEngine. Produces adjustment SUPPORT only: no indicated, reconciled
    or opinion-of-value figure. */
 var MarsAnalysis = (function (M) {
   "use strict";
-  var VERSION = "2.3.1";
+  var VERSION = "2.4.0";
   var MONTH = 30.4375;
 
   // ------------------------------------------------------------------ parsing
@@ -307,7 +307,9 @@ var MarsAnalysis = (function (M) {
     features: ["lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"],
     // in the model as background controls so they cannot leak into the priced lines; never on the grid
     controls: ["year_built", "levels", "fin_bsmt"],
-    linearOnly: [], location: "", locationMinN: 5,
+    halfBathRatio: 0.5,     // bathrooms are one count in the adjustment model: full + halfBathRatio x half (null = price them separately)
+    linearOnly: ["beds_ag", "fb_ag", "hb_ag", "carport"],   // straight lines (the pooled bathroom count always is)
+    location: "", locationMinN: 5,
     minVary: 10,            // a line is priced only when at least this many pool sales differ from the most common value
     countWeightCut: 2,      // a bedroom, bath, garage or carport count more than this far from what is typical for the sale's size gets less weight
     lumpedWeight: 0.5,      // finished basement, lower-level rooms left blank, more above-grade rooms than typical: likely rooms on one line
@@ -337,9 +339,10 @@ var MarsAnalysis = (function (M) {
   }
   function fmtVal(f, v) { return (f === "year_built" || f === "levels") ? String(v) : Number(v).toLocaleString("en-US", { maximumFractionDigits: 6 }); }
   var LABELS = { time: "Market conditions (time)", gla: "Gross living area", lot_sf: "Site", beds_ag: "Bedrooms", fb_ag: "Full baths", hb_ag: "Half baths",
-    garage: "Garage", carport: "Carport", pool: "Pool", year_built: "Year built", levels: "Levels", fin_bsmt: "Finished basement", location: "Location" };
+    garage: "Garage", carport: "Carport", pool: "Pool", year_built: "Year built", levels: "Levels", fin_bsmt: "Finished basement", location: "Location",
+    bath_eq: "Bathrooms (per full bath)" };
   var UNITS = { gla: "sf", lot_sf: "sf", beds_ag: "bedroom", fb_ag: "full bath", hb_ag: "half bath", garage: "space", carport: "space", pool: "pool",
-    year_built: "year", levels: "level" };
+    year_built: "year", levels: "level", bath_eq: "full bath" };
   function unitOf(f) { return UNITS[f] || "unit"; }
   function countText(f, v) { var w = COUNT_WORDS[f] || [f, f]; return gfmt(v) + " " + (v === 1 ? w[0] : w[1]); }
 
@@ -435,7 +438,17 @@ var MarsAnalysis = (function (M) {
     var features = cfg.features.filter(present);
     cfg.features.forEach(function (f) { if (features.indexOf(f) < 0) notes.push("Not in this file, so not priced: " + (LABELS[f] || f) + "."); });
     var controls = (cfg.controls || []).filter(function (f) { return features.indexOf(f) < 0 && present(f); });
-    var modelVars = features.concat(controls);
+    // dataVars: the fields as recorded (cleaning, listing check, time index, data fingerprint).
+    // modelVars: the adjustment model's columns. With halfBathRatio set, full and half baths enter that
+    // model as one count, bath_eq = full + ratio x half, so a half bath is priced at ratio x a full bath.
+    var dataVars = features.concat(controls);
+    var hbRatio = num(cfg.halfBathRatio);
+    var bathPooled = isFinite(hbRatio) && features.indexOf("fb_ag") >= 0;
+    var hbIn = bathPooled && features.indexOf("hb_ag") >= 0;
+    var modelFeatures = bathPooled ? features.map(function (f) { return f === "fb_ag" ? "bath_eq" : f; }).filter(function (f) { return f !== "hb_ag"; }) : features.slice();
+    var modelVars = modelFeatures.concat(controls);
+    function lineGroup(f) { return bathPooled && (f === "fb_ag" || f === "hb_ag") ? "bath_eq" : f; }
+    function bathEqOf(r) { return num(r.fb_ag) + (hbIn ? hbRatio * num(r.hb_ag) : 0); }   // NaN when a count is unknown
     var countVars = COUNT_VARS.filter(function (f) { return features.indexOf(f) >= 0; });
     var locVar = cfg.location && sales.some(function (r) { return !blank(r[cfg.location]); }) ? cfg.location : "";
 
@@ -468,7 +481,7 @@ var MarsAnalysis = (function (M) {
       if (trim) mark(isFinite(du) && du < firstClose, "contract dated before the first closing in the file (only slow closings visible for that period)");
       mark(isFinite(r.gla) && r.gla <= 0, "impossible GLA");
       mark(isFinite(r.year_built) && (r.year_built < 1700 || r.year_built > 2100), "impossible year built");
-      modelVars.forEach(function (f) { mark(typeof r[f] !== "number" || isNaN(r[f]), "unknown " + (LABELS[f] || f).toLowerCase() + " (left blank on a property where blank is not 'none')"); });
+      dataVars.forEach(function (f) { mark(typeof r[f] !== "number" || isNaN(r[f]), "unknown " + (LABELS[f] || f).toLowerCase() + " (left blank on a property where blank is not 'none')"); });
       if (locVar) mark(blank(r[locVar]), "no " + locVar + " value");
       return reason;
     });
@@ -516,7 +529,7 @@ var MarsAnalysis = (function (M) {
       sales.forEach(function (r, i) {
         var du = r[dateKey];
         if (reasons[i]) excl.push({ mls_id: r.mls_id, address: r.address, sale_price: r.sale_price, date: dayStr(du), reason: reasons[i] });
-        else dm.push(Object.assign({}, r, { price_used: r.sale_price, sale_age: eff - du, date_used: du, _row: i }));
+        else { var row = Object.assign({}, r, { price_used: r.sale_price, sale_age: eff - du, date_used: du, _row: i }); if (bathPooled) row.bath_eq = bathEqOf(r); dm.push(row); }
       });
       nMarket = dm.length;
       if (nMarket < 60) throw new Error("Only " + nMarket + " usable sales after cleaning. Widen the market area or the time window (aim for 150 to 300).");
@@ -544,7 +557,7 @@ var MarsAnalysis = (function (M) {
     }
     // Listing weights: a bedroom, bath, garage or carport count far from what is typical for a sale's
     // size counts for less (never dropped). "Typical" is the median count of the nearest sales by GLA.
-    var byGla = modelVars.indexOf("gla") >= 0;
+    var byGla = dataVars.indexOf("gla") >= 0;
     function normsAt(glaV) {
       var nb;
       if (byGla && isFinite(glaV)) {
@@ -595,7 +608,7 @@ var MarsAnalysis = (function (M) {
       var yv = rows.map(function (r) { return Math.log(r.price_used); }), ym = mean(yv), yc = yv.map(function (v) { return v - ym; });
       var Lw = rows.map(function (r) { return r.lw; });
       var F = [], fnames = [];
-      modelVars.forEach(function (f) { F.push(rows.map(function (r) { return tmTransform(f, r[f]); })); fnames.push("f:" + f); });
+      dataVars.forEach(function (f) { F.push(rows.map(function (r) { return tmTransform(f, r[f]); })); fnames.push("f:" + f); });
       tmLoc.forEach(function (l) { F.push(rows.map(function (r) { return r.tm_loc === l ? 1 : 0; })); fnames.push("loc:" + l); });
       if (seasonOn) [2, 3, 4].forEach(function (q) { F.push(rows.map(function (r) { return qtrOf(r.date_used) === q ? 1 : 0; })); fnames.push("season:Q" + q); });
       var Fk = [], fk = [];
@@ -741,12 +754,17 @@ var MarsAnalysis = (function (M) {
       varyInfo[f] = { nDiff: n - mx };
     });
     var eligible = modelVars.filter(function (f) { return varyInfo[f].nDiff >= cfg.minVary; });
-    var thinPriced = features.filter(function (f) { return eligible.indexOf(f) < 0; });
+    function linePriced(f) { return eligible.indexOf(lineGroup(f)) >= 0; }
+    var pricedLines = features.filter(linePriced);
+    var thinPriced = features.filter(function (f) { return !linePriced(f); });
     var ctrlUsed = controls.filter(function (f) { return eligible.indexOf(f) >= 0; });
-    notes.push("Priced on the grid: " + features.filter(function (f) { return eligible.indexOf(f) >= 0; }).map(function (f) { return LABELS[f]; }).join(", ") + "." +
+    notes.push("Priced on the grid: " + pricedLines.map(function (f) { return LABELS[f]; }).join(", ") + "." +
       (ctrlUsed.length ? " Background controls in the model, never on the grid: " + ctrlUsed.map(function (f) { return LABELS[f].toLowerCase(); }).join(", ") + "." : ""));
-    if (thinPriced.length) notes.push("Not enough data to price: " + thinPriced.map(function (f) { return LABELS[f] + " (" + varyInfo[f].nDiff + " of " + n + " sales differ from the most common value)"; }).join("; ") +
+    if (thinPriced.length) notes.push("Not enough data to price: " + thinPriced.map(function (f) { return LABELS[f] + " (" + varyInfo[lineGroup(f)].nDiff + " of " + n + " sales differ from the most common value)"; }).join("; ") +
       ". A line needs " + cfg.minVary + "; those lines read NOT ENOUGH DATA unless the subject and comp match.");
+    if (bathPooled) notes.push("Bathrooms: one count in the adjustment model, full baths plus " + String(hbRatio) + " x half baths (above grade), as a straight line. " +
+      (hbIn ? "The half-bath line is priced at " + String(Math.round(1000 * hbRatio) / 10) + "% of the full-bath rate (the appraiser's standard), not estimated separately." :
+        "Half baths are not in this file, so the count is full baths only."));
 
     // ---- location coding (adjustment pool; off unless a location variable is set)
     var levels = [], ref = null, thin = [], subjLoc = null, locStatus = "not used", locKnown = true;
@@ -783,12 +801,15 @@ var MarsAnalysis = (function (M) {
     // The refit that sets the dollar amounts uses the counts as recorded, with the listing weights.
     var selCols = cols.map(function (c, jj) {
       var f = colNames[jj];
+      if (cfg.clipForSelection && f === "bath_eq" && bathPooled && countVars.indexOf("fb_ag") >= 0)   // typical bathroom count for the size
+        return Float64Array.from(c, function (v, ii) { var nr = d[ii].lwNorm, nm = nr.fb_ag + (hbIn && countVars.indexOf("hb_ag") >= 0 ? hbRatio * nr.hb_ag : 0);
+          return Math.min(Math.max(v, nm - cfg.countWeightCut), nm + cfg.countWeightCut); });
       if (!cfg.clipForSelection || countVars.indexOf(f) < 0) return c;
       return Float64Array.from(c, function (v, ii) { var nm = d[ii].lwNorm[f]; return Math.min(Math.max(v, nm - cfg.countWeightCut), nm + cfg.countWeightCut); });
     });
     var y = Float64Array.from(d, function (r) { return r.price_ta; });
     var Lw = d.map(function (r) { return r.lw; });
-    var linpreds = colNames.map(function (c, k) { return groupOfCol[k] === "location" || cfg.linearOnly.indexOf(c) >= 0; });
+    var linpreds = colNames.map(function (c, k) { return groupOfCol[k] === "location" || (cfg.linearOnly || []).indexOf(c) >= 0 || (bathPooled && c === "bath_eq"); });
 
     // ---- earthUI recipe
     function recipe(nn) {
@@ -902,7 +923,16 @@ var MarsAnalysis = (function (M) {
       subjRow[f] = v;
     });
     controls.forEach(function (f) { subjRow[f] = num(subject[f]); });   // optional: a control never prices a line
+    if (bathPooled) subjRow.bath_eq = bathEqOf(subjRow);
     var Xs = xRow(subjRow, locVar ? (locKnown ? subjLoc : ref) : undefined);
+    // The subject's model row with one grid line's feature set to v. A full- or half-bath line moves the
+    // pooled bathroom count by the full-bath difference or by halfBathRatio x the half-bath difference.
+    function lineX(f, v) {
+      var x = Xs.slice();
+      if (lineGroup(f) !== f) x[colNames.indexOf("bath_eq")] = f === "fb_ag" ? v + (hbIn ? hbRatio * subjRow.hb_ag : 0) : subjRow.fb_ag + hbRatio * v;
+      else x[colNames.indexOf(f)] = v;
+      return x;
+    }
     var ranges = {};
     features.forEach(function (f) {
       var vals = d.map(function (r) { return r[f]; });
@@ -912,10 +942,7 @@ var MarsAnalysis = (function (M) {
       var kk = []; terms.forEach(function (t) { if (t.pred >= 0 && colNames[t.pred] === f && (t.dir === 1 || t.dir === -1)) kk.push(t.cut); });
       return Array.from(new Set(kk)).sort(function (u, v) { return u - v; });
     }
-    function slopeBetween(f, lo, hi) {
-      var xa = Xs.slice(), xb = Xs.slice(), jj = colNames.indexOf(f);
-      xa[jj] = lo; xb[jj] = hi; return (gContrib(xb, f) - gContrib(xa, f)) / (hi - lo);
-    }
+    function slopeBetween(f, lo, hi) { var g = lineGroup(f); return (gContrib(lineX(f, hi), g) - gContrib(lineX(f, lo), g)) / (hi - lo); }
     function segList(f, a1, b1) {            // every segment between a1 and b1, single segment included
       var ks = knotsOf(f).filter(function (t) { return t > Math.min(a1, b1) && t < Math.max(a1, b1); });
       var pts = Array.from(new Set([a1, b1].concat(ks))).sort(function (u, v) { return u - v; });
@@ -948,7 +975,10 @@ var MarsAnalysis = (function (M) {
         else if (thin.indexOf(v) >= 0 && levels.indexOf("OTHER") >= 0) cl = { model: "OTHER", raw: v, known: true };
         else cl = { model: ref, raw: v, known: false };
       }
+      if (bathPooled) c2.bath_eq = bathEqOf(cr);
       c2._loc = cl; c2._X = xRow(c2, locVar ? cl.model : undefined);
+      c2._lineX = {};   // model rows for the full- and half-bath lines: the subject with only that count set to the comp's
+      if (bathPooled && colNames.indexOf("bath_eq") >= 0) ["fb_ag", "hb_ag"].forEach(function (f) { if (features.indexOf(f) >= 0) c2._lineX[f] = lineX(f, num(cr[f])); });
       c2._inFit = d.some(function (r) { return r.mls_id && r.mls_id === cr.mls_id; });
       c2._inMarket = dm.some(function (r) { return r.mls_id && r.mls_id === cr.mls_id; });
       var okCounts = countVars.every(function (f) { return typeof cr[f] === "number" && isFinite(cr[f]); });
@@ -982,7 +1012,7 @@ var MarsAnalysis = (function (M) {
       return { text: list.map(function (s) { return dayStr(s.from) + " to " + dayStr(s.to) + " @ " + fmtPct(s.rate, 2) + "/mo"; }).join("; "), list: list };
     }
     var lineKeys = features.concat(locVar ? ["location"] : []);
-    var modelLines = lineKeys.filter(function (g) { return g === "location" || eligible.indexOf(g) >= 0; });
+    var modelLines = lineKeys.filter(function (g) { return g === "location" || linePriced(g); });
     var grid = [], timeLine = [];
     var bs = basis(Xs);
     compRows.forEach(function (cr, ci) {
@@ -1007,22 +1037,22 @@ var MarsAnalysis = (function (M) {
       grid.push(T); timeLine[ci] = T;
       var bc = basis(cr._X);   // a missing value only poisons the terms of its own variable
       lineKeys.forEach(function (grp) {
-        var isLoc = grp === "location";
+        var isLoc = grp === "location", lg = isLoc ? grp : lineGroup(grp);
         var sv = isLoc ? subjLoc : subjRow[grp];
         var cv = isLoc ? cr._loc.raw : num(cr[grp]);
         var L = { comp: ci, key: grp, label: LABELS[grp] || grp, subject: sv, compValue: cv, adj: NaN, seC: NaN, seH: NaN, lo: NaN, hi: NaN,
                   hsLo: NaN, hsHi: NaN, hsShare: NaN, hsSame: NaN, knot: false, extrap: false, segments: [], status: "", tone: "", review: "", loo: NaN };
         var naComp = isLoc ? !cr._loc.known : isNaN(cv);
         if (naComp) { L.status = isLoc ? "NOT EXTRACTABLE: comp location level not in the modeled data" : "NOT EXTRACTABLE: comp value missing (never imputed)"; L.tone = "na"; grid.push(L); return; }
-        if (!isLoc && eligible.indexOf(grp) < 0) {
+        if (!isLoc && eligible.indexOf(lg) < 0) {
           if (sv === cv) { L.adj = 0; L.seC = L.seH = L.lo = L.hi = 0; L.status = "NO MODEL DIFFERENCE (same value or flat segment)"; L.tone = "zero"; }
-          else { L.status = "NOT ENOUGH DATA: only " + varyInfo[grp].nDiff + " of the " + n + " sales in the adjustment pool differ from the most common value (" + cfg.minVary + " needed to price this line)"; L.tone = "na"; }
+          else { L.status = "NOT ENOUGH DATA: only " + varyInfo[lg].nDiff + " of the " + n + " sales in the adjustment pool differ from the most common value (" + cfg.minVary + " needed to price this line)"; L.tone = "na"; }
           grid.push(L); return;
         }
-        if (groupsIn.indexOf(grp) < 0) { L.adj = 0; L.seC = L.seH = L.lo = L.hi = 0; L.status = "NOT IN MODEL: below the GCV noise floor here"; L.tone = "out"; grid.push(L); return; }
+        if (groupsIn.indexOf(lg) < 0) { L.adj = 0; L.seC = L.seH = L.lo = L.hi = 0; L.status = "NOT IN MODEL: below the GCV noise floor here"; L.tone = "out"; grid.push(L); return; }
         if (isLoc && !locKnown) { L.status = locStatus; L.tone = "na"; grid.push(L); return; }
-        var cvec = new Array(k).fill(0);
-        for (var t = 0; t < k; t++) if (termGroup[t] === grp) cvec[t] = bs[t] - bc[t];
+        var cvec = new Array(k).fill(0), bl = lg !== grp ? basis(cr._lineX[grp]) : bc;
+        for (var t = 0; t < k; t++) if (termGroup[t] === lg) cvec[t] = bs[t] - bl[t];
         var est = 0; for (t = 0; t < k; t++) est += cvec[t] * beta[t];
         var seC = Math.sqrt(quadForm(cvec, Vc)), seH = Math.sqrt(quadForm(cvec, Vh)), se2 = Math.max(seC, seH);
         L.adj = est; L.seC = seC; L.seH = seH; L.lo = est - 1.96 * se2; L.hi = est + 1.96 * se2;
@@ -1044,8 +1074,9 @@ var MarsAnalysis = (function (M) {
         var nh = v.length, nz = v.filter(function (x) { return Math.abs(x) > 0.5; }).length;
         var ns = v.filter(function (x) { return Math.abs(x) > 0.5 && Math.sign(x) === Math.sign(L.adj); }).length;
         L.hsN = nh; L.hsSameN = ns; L.hsShare = nz / nh; L.hsSame = ns / nh;
-        if (Math.abs(L.adj) >= 0.5) {   // integer thresholds: 90% and 60% of the half-samples
-          var sup = 10 * ns >= 9 * nh, mid = 10 * ns >= 6 * nh;
+        if (Math.abs(L.adj) >= 0.5) {   // integer thresholds: 90% and 60% of the half-samples; SUPPORTED also needs the range clear of $0
+          var clear0 = L.adj > 0 ? L.hsLo > 0.5 : L.hsHi < -0.5;
+          var sup = 10 * ns >= 9 * nh && clear0, mid = 10 * ns >= 6 * nh;
           L.tone = sup ? "ok" : mid ? "mid" : "warn";
           L.status = (sup ? "SUPPORTED" : mid ? "SUPPORTED, SIZE VARIABLE" : "UNSTABLE: same sign in only " + ns + " of " + nh + " half-samples") + (L.extrap ? " | OUTSIDE MODELED DATA RANGE: extrapolated" : "");
           if (L.extrap) L.tone = "bad";
@@ -1072,7 +1103,8 @@ var MarsAnalysis = (function (M) {
         compRows.forEach(function (cr, ci2) {
           var bcb = basisOf(mb.terms, cr._X);   // a missing comp value only blanks the lines of its own variable
           modelLines.forEach(function (g) {
-            var s = 0; for (var t2 = 0; t2 < tg.length; t2++) if (tg[t2] === g) s += (bsb[t2] - bcb[t2]) * mb.terms[t2].coef;
+            var lg2 = lineGroup(g), bb = lg2 !== g ? basisOf(mb.terms, cr._lineX[g]) : bcb;
+            var s = 0; for (var t2 = 0; t2 < tg.length; t2++) if (tg[t2] === lg2) s += (bsb[t2] - bb[t2]) * mb.terms[t2].coef;
             if (isFinite(s)) store[ci2 + "|" + g].push(s);
           });
         });
@@ -1208,8 +1240,8 @@ var MarsAnalysis = (function (M) {
           influence = [];
           grid.forEach(function (L) {
             if (L.key === "time" || !isFinite(L.adj) || modelLines.indexOf(L.key) < 0) return;
-            var bcl = basisOf(ml.terms, compRows[L.comp]._X), v = 0;
-            for (var t3 = 0; t3 < tgl.length; t3++) if (tgl[t3] === L.key) v += (bsl[t3] - bcl[t3]) * ml.terms[t3].coef;
+            var lgl = lineGroup(L.key), bcl = basisOf(ml.terms, lgl !== L.key ? compRows[L.comp]._lineX[L.key] : compRows[L.comp]._X), v = 0;
+            for (var t3 = 0; t3 < tgl.length; t3++) if (tgl[t3] === lgl) v += (bsl[t3] - bcl[t3]) * ml.terms[t3].coef;
             if (!isFinite(v)) return;
             L.loo = v;
             var out = isFinite(L.hsLo) && (v < L.hsLo - 0.5 || v > L.hsHi + 0.5);
@@ -1234,16 +1266,20 @@ var MarsAnalysis = (function (M) {
     // ---- per-segment slopes & curves (priced lines)
     var segments = [], curves = {};
     features.forEach(function (f) {
-      var rg = ranges[f];
-      if (groupsIn.indexOf(f) < 0) { segments.push({ feature: f, from: rg[0], to: rg[1], slope: 0, inModel: false }); return; }
+      var rg = ranges[f], g = lineGroup(f);
+      if (groupsIn.indexOf(g) < 0) { segments.push({ feature: f, from: rg[0], to: rg[1], slope: 0, inModel: false }); return; }
       var ks = knotsOf(f).filter(function (t) { return t > rg[0] && t < rg[1]; });
       var bnd = Array.from(new Set([rg[0]].concat(ks).concat([rg[1]]))).sort(function (u, v) { return u - v; });
-      for (var s = 0; s < bnd.length - 1; s++) segments.push({ feature: f, from: bnd[s], to: bnd[s + 1], slope: slopeBetween(f, bnd[s], bnd[s + 1]), inModel: true });
+      if (bnd.length < 2 && g !== f)   // a bath count with one value in the pool: its rate still follows the bathroom count
+        segments.push({ feature: f, from: bnd[0], to: bnd[0], slope: gContrib(lineX(f, bnd[0] + 1), g) - gContrib(lineX(f, bnd[0]), g), inModel: true });
+      else for (var s = 0; s < bnd.length - 1; s++) segments.push({ feature: f, from: bnd[s], to: bnd[s + 1], slope: slopeBetween(f, bnd[s], bnd[s + 1]), inModel: true });
       var jj = colNames.indexOf(f), pts = [];
-      for (var q = 0; q <= 60; q++) { var xv = rg[0] + (rg[1] - rg[0]) * q / 60, xr = Xs.slice(); xr[jj] = xv; pts.push([xv, gContrib(xr, f)]); }
-      bnd.forEach(function (bv) { var xr2 = Xs.slice(); xr2[jj] = bv; pts.push([bv, gContrib(xr2, f)]); });
+      for (var q = 0; q <= 60; q++) { var xv = rg[0] + (rg[1] - rg[0]) * q / 60; pts.push([xv, gContrib(lineX(f, xv), g)]); }
+      bnd.forEach(function (bv) { pts.push([bv, gContrib(lineX(f, bv), g)]); });
       pts.sort(function (u, v) { return u[0] - v[0]; });
-      curves[f] = { points: pts, knots: ks, partial: d.map(function (rw, ii) { var xr3 = X[ii]; return [xr3[jj], resid[ii] + gContrib(xr3, f), wts[ii]]; }) };
+      curves[f] = { points: pts, knots: ks, partial: d.map(function (rw, ii) {
+        if (g !== f) return [rw[f], resid[ii] + gContrib(lineX(f, rw[f]), g), wts[ii]];
+        var xr3 = X[ii]; return [xr3[jj], resid[ii] + gContrib(xr3, f), wts[ii]]; }) };
     });
     var locEffects = null;
     if (locVar) {
@@ -1267,7 +1303,7 @@ var MarsAnalysis = (function (M) {
 
     // ---- battery on partial residuals (other model effects removed)
     var tsSeed = cfg.masterSeed + 30000;
-    var battery = features.filter(function (f) { return eligible.indexOf(f) >= 0; }).map(function (f) {
+    var battery = Array.from(new Set(pricedLines.map(lineGroup))).map(function (f) {   // the pooled bathroom count is one row
       var xs = d.map(function (rw) { return rw[f]; });
       if (new Set(xs).size < 2) return null;
       var inM = groupsIn.indexOf(f) >= 0;
@@ -1317,7 +1353,7 @@ var MarsAnalysis = (function (M) {
     // (mls_id, price used, sale age, model variables, location as recorded, 1 if in the adjustment pool)
     var cn = function (v) { var x = Math.round(v * 1e6) / 1e6; return String(x === 0 ? 0 : x); };
     var canon = dm.map(function (rw, ii) {
-      return [rw.mls_id, cn(rw.price_used), cn(rw.sale_age)].concat(modelVars.map(function (f) { return cn(rw[f]); }))
+      return [rw.mls_id, cn(rw.price_used), cn(rw.sale_age)].concat(dataVars.map(function (f) { return cn(rw[f]); }))
         .concat(locVar ? [String(rw[locVar]).trim().toUpperCase()] : []).concat([inPool[ii] ? "1" : "0"]).join(",");
     }).join("\n");
     var settings = { effectiveDate: dayStr(eff), dateBasis: dateKey, trimContractEdge: trim, excludeAfterEffective: cfg.excludeAfterEffective, cutoffBasis: cfg.cutoffBasis,
@@ -1325,12 +1361,13 @@ var MarsAnalysis = (function (M) {
       features: features, controls: controls, location: locVar, locationMinN: cfg.locationMinN, minVary: cfg.minVary,
       countWeightCut: cfg.countWeightCut, lumpedWeight: cfg.lumpedWeight, normShare: cfg.normShare, normMin: cfg.normMin, huberK: cfg.huberK, irlsMaxIter: cfg.irlsMaxIter, irlsTol: cfg.irlsTol,
       poolRanges: poolUsed, timeKnotMonths: cfg.timeKnotMonths, timeMinSide: cfg.timeMinSide, timeSeason: String(cfg.timeSeason), timeScreenRatio: cfg.timeScreenRatio,
-      fhfaLabel: fhfa ? fhfa.label : null, leaveCompsOut: !!cfg.leaveCompsOut,
+      fhfaLabel: fhfa ? fhfa.label : null, leaveCompsOut: !!cfg.leaveCompsOut, halfBathRatio: bathPooled ? hbRatio : null,
+      straightLines: colNames.filter(function (c, k) { return linpreds[k]; }),
       degree: 1, nk: fitOpts.nk, minspan: fitOpts.minspan, endspan: fitOpts.endspan, penalty: cfg.penalty, newvarPenalty: cfg.newvarPenalty,
       thresh: cfg.thresh, pmethod: "backward", nfold: nfold, ncross: ncross, halfSamples: H, masterSeed: cfg.masterSeed,
       timeGapDays: cfg.timeGapDays, expectedPositive: cfg.expectedPositive };
     var dataHash = await sha256(canon), cfgHash = await sha256(JSON.stringify(settings));
-    var timeMethod = "Quality-adjusted log-price index from " + nMarket + " clean sales: log price on " + modelVars.map(function (f) { return (LABELS[f] || f).toLowerCase(); }).join(", ") + (tmLoc.length ? ", location" : "") +
+    var timeMethod = "Quality-adjusted log-price index from " + nMarket + " clean sales: log price on " + dataVars.map(function (f) { return (LABELS[f] || f).toLowerCase(); }).join(", ") + (tmLoc.length ? ", location" : "") +
       (seasonOn ? ", quarter of the year (reported, not applied)" : "") + ", plus a time curve that may bend only on a " + cfg.timeKnotMonths + "-month calendar grid with at least " +
       cfg.timeMinSide + " sales on each side" + (H > 0 ? " (" + minSideH + " in the half-sample refits, which use half the sales)" : "") + ", bends pruned by GCV (penalty " + gfmt(cfg.penalty) + "). Listings far from typical and prices far from the model count for less (listing and Huber weights). " +
       "Prices in the adjustment pool are brought to the effective date with it before MARS prices the features.";
@@ -1348,7 +1385,9 @@ var MarsAnalysis = (function (M) {
               flat: !tm.terms.length, segments: tmSegments.map(function (s) { return { from: dayStr(s.from), to: dayStr(s.to), rate: s.rate, total: s.total }; }),
               r2: tm.r2, halfSamples: H, trendShare: H > 0 ? tmFreq / H : NaN, months: timeMonths, years: timeYears, baseYear: baseYear, mixShift: mixShift, fhfa: fhfa,
               nDown: tmDown, nEff: nEff(tm.w) },
-      features: features, eligible: eligible, controls: ctrlUsed, thin: thinPriced, varyInfo: varyInfo, locVar: locVar, subjectLocation: subjLoc, locStatus: locStatus, subjectRow: subjRow,
+      features: features, eligible: eligible, pricedInModel: pricedLines, controls: ctrlUsed, thin: thinPriced, varyInfo: varyInfo,
+      bathrooms: { pooled: bathPooled, ratio: bathPooled ? hbRatio : null, column: bathPooled ? "bath_eq" : null },
+      lineGroup: features.reduce(function (o, f) { o[f] = lineGroup(f); return o; }, {}), locVar: locVar, subjectLocation: subjLoc, locStatus: locStatus, subjectRow: subjRow,
       comps: compRows.map(function (cr) { return { mls_id: cr.mls_id, address: cr.address, sale_price: cr.sale_price, price: cr.price_comp,
         sale_age: cr.sale_age, date: dayStr(cr[dateKey]), inFit: cr._inFit, inMarket: cr._inMarket, location: cr._loc.raw, listingWeight: cr._lw.w, listingWhy: cr._lw.why.join("; ") }; }),
       grid: grid, segments: segments, curves: curves, ranges: ranges, locEffects: locEffects,
@@ -1357,7 +1396,7 @@ var MarsAnalysis = (function (M) {
       weights: { listing: listingRows, nListing: listingRows.length, normK: normK, price: priceRows, nPrice: priceRows.length },
       modelData: d.map(function (rw, ii) {
         var o = { mls_id: rw.mls_id, address: rw.address, sale_price: rw.sale_price, price_used: rw.price_used, date: dayStr(rw.date_used), sale_age: rw.sale_age };
-        modelVars.forEach(function (f) { o[f] = rw[f]; }); if (locVar) o.location = rw.loc;
+        dataVars.concat(modelVars.filter(function (f) { return dataVars.indexOf(f) < 0; })).forEach(function (f) { o[f] = rw[f]; }); if (locVar) o.location = rw.loc;
         o.time_factor = rw.time_factor; o.price_time_adjusted = rw.price_ta;
         o.model_estimate = fitted[ii]; o.residual = resid[ii]; o.listing_weight = rw.lw; o.price_weight = hub[ii]; o.weight = wts[ii]; return o;
       }),

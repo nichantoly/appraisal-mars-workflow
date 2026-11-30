@@ -1,4 +1,4 @@
-// R reference (v2.3) vs browser engine on one case folder.
+// R reference (v2.4) vs browser engine on one case folder.
 //   node tests/compare_r_js.js <case_dir> [out_subdir]
 //   e.g. Rscript R/mars_adjustment_support.R examples/sales.csv examples/subject.csv examples/comps.txt,examples/comps.csv examples/out examples/cfg.json
 //        node tests/compare_r_js.js examples out
@@ -33,7 +33,7 @@ const near = (r, j, tol) => { checked++; const a = num(r); if (isNaN(a)) return 
       pool_ranges: 'poolRanges', time_knot_months: 'timeKnotMonths', time_min_side: 'timeMinSide', time_season: 'timeSeason', time_screen_ratio: 'timeScreenRatio',
       leave_comps_out: 'leaveCompsOut', location_min_n: 'locationMinN', exclude_after_effective: 'excludeAfterEffective', exclude_flip_purchases: 'excludeFlips',
       exclude_unexposed: 'excludeUnexposed', time_gap_days: 'timeGapDays', penalty: 'penalty', min_vary: 'minVary', count_weight_cut: 'countWeightCut',
-      lumped_weight: 'lumpedWeight', huber_k: 'huberK' };
+      lumped_weight: 'lumpedWeight', huber_k: 'huberK', half_bath_ratio: 'halfBathRatio', linear_only: 'linearOnly' };
     Object.keys(c).forEach(k => { if (key[k]) opts[key[k]] = c[k]; });
     if (opts.poolRanges) Object.keys(opts.poolRanges).forEach(f => { opts.poolRanges[f] = opts.poolRanges[f].map(v => v === null ? NaN : v); });
     if (c.fhfa) opts.fhfa = { label: c.fhfa.label, values: c.fhfa.values || A.parseIndexSeries(rd(c.fhfa.csv)).values };
@@ -55,7 +55,7 @@ const near = (r, j, tol) => { checked++; const a = num(r); if (isNaN(a)) return 
   const rPicked = [].concat(rj.model.picked_by_mars || []).join(), jPicked = res.model.picked.join();
   if (rPicked !== jPicked) fail('picked by MARS', rPicked, jPicked);
   if (rj.data.n_market !== res.data.nMarket || rj.data.n_modeled !== res.data.n) fail('pool sizes', rj.data.n_market, rj.data.n_modeled, res.data.nMarket, res.data.n);
-  const rElig = [].concat(rj.variables.priced_in_model || []).join(), jElig = res.features.filter(f => res.eligible.includes(f)).join();
+  const rElig = [].concat(rj.variables.priced_in_model || []).join(), jElig = (res.pricedInModel || res.features.filter(f => res.eligible.includes(f))).join();
   if (rElig !== jElig) fail('priced in model', rElig, jElig);
   if ([].concat(rj.variables.background_controls || []).join() !== res.controls.join()) fail('controls', rj.variables.background_controls, res.controls);
   if (rj.weights.listing_downweighted !== res.weights.nListing) fail('listing weights count', rj.weights.listing_downweighted, res.weights.nListing);

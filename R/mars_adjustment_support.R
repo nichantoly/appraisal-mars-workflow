@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # =============================================================================
-# MARS / Regression Adjustment Support: Reference Implementation v2.3.1
+# MARS / Regression Adjustment Support: Reference Implementation v2.4.0
 # DC Metro Appraisals
 # =============================================================================
 # Computes adjustment SUPPORT only. It produces no indicated value, no
@@ -66,6 +66,23 @@
 # OUTSIDE ITS RANGE, a trend that most refits drop gets a warning, and the GLA local
 # validation reads NOT INFORMATIVE when its slope is too noisy to test anything.
 #
+# v2.4 (bathrooms and the SUPPORTED label):
+#  1. Bathrooms are one count in the adjustment model: full baths plus
+#     half_bath_ratio (0.5) x half baths, above grade, as a straight line. The
+#     full-bath line is that per-bath rate times the full-bath difference; the
+#     half-bath line is half_bath_ratio times the rate times the half-bath
+#     difference. A half bath is priced at half a full bath by the appraiser's
+#     standard (builder option pricing), not estimated separately. Set
+#     half_bath_ratio to null to price full and half baths separately (v2.3).
+#  2. Room counts enter as straight lines (linear_only: bedrooms, carports and
+#     the bathroom count). MARS put bends at 2 or 3 baths that the data could not
+#     place: on the demo market 1 to 2 full baths read $0. Garage keeps its curve.
+#  3. SUPPORTED needs the half-sample range clear of $0 as well as the same sign
+#     in at least 90% of the refits; otherwise the line reads SUPPORTED, SIZE
+#     VARIABLE (60% or more) or UNSTABLE.
+#  The time index, the cleaning rules, the listing weights and the data SHA-256
+#  are unchanged: they still use full and half baths as recorded.
+#
 # USAGE
 #   Rscript mars_adjustment_support.R <sales.csv> <subject.csv> <comps> <out_dir> [config.json]
 #
@@ -92,7 +109,7 @@
 # =============================================================================
 
 suppressMessages({ library(earth); library(jsonlite) })
-ENGINE_VERSION <- "2.3.1"
+ENGINE_VERSION <- "2.4.0"
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) stop("Usage: Rscript mars_adjustment_support.R sales.csv subject.csv comps.txt[,comps.csv] out_dir [config.json]")
@@ -112,7 +129,8 @@ cfg <- list(
   cutoff_basis = "close",             # "close" (closed on or before) or "contract"
   features = c("lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"),   # priced, in grid order
   controls = c("year_built", "levels", "fin_bsmt"),   # background controls: in the model, never on the grid
-  linear_only = character(0),
+  half_bath_ratio = 0.5,              # bathrooms are one count: full + half_bath_ratio x half (null = price them separately)
+  linear_only = c("beds_ag", "fb_ag", "hb_ag", "carport"),   # straight lines (the pooled bathroom count always is)
   location = "",                      # "" = the whole export is one market (default); a column name turns location on
   location_min_n = 5L,                # levels with fewer sales are pooled into OTHER
   min_vary = 10L,                     # a line needs this many pool sales that differ from the most common value
@@ -181,10 +199,11 @@ fmt_pct <- function(v, digits = 1) ifelse(is.na(v), "NA", paste0(ifelse(v >= 0, 
 add_months <- function(d, k) { lt <- as.POSIXlt(d); lt$mon <- lt$mon + k; as.Date(lt) }
 month_days <- 30.4375
 LABELS <- c(time = "Market conditions (time)", gla = "Gross living area", lot_sf = "Site", beds_ag = "Bedrooms", fb_ag = "Full baths",
-            hb_ag = "Half baths", garage = "Garage", carport = "Carport", pool = "Pool", year_built = "Year built", levels = "Levels", fin_bsmt = "Finished basement", location = "Location")
+            hb_ag = "Half baths", garage = "Garage", carport = "Carport", pool = "Pool", year_built = "Year built", levels = "Levels", fin_bsmt = "Finished basement", location = "Location",
+            bath_eq = "Bathrooms (per full bath)")
 label_of <- function(f) if (f %in% names(LABELS)) LABELS[[f]] else f
 UNITS <- c(gla = "sf", lot_sf = "sf", beds_ag = "bedroom", fb_ag = "full bath", hb_ag = "half bath", garage = "space", carport = "space",
-           pool = "pool", year_built = "year", levels = "level")
+           pool = "pool", year_built = "year", levels = "level", bath_eq = "full bath")
 unit_of <- function(f) if (f %in% names(UNITS)) UNITS[[f]] else "unit"
 COUNT_VARS <- c("beds_ag", "fb_ag", "hb_ag", "garage", "carport")
 COUNT_WORDS <- list(beds_ag = c("bedroom", "bedrooms"), fb_ag = c("full bath", "full baths"), hb_ag = c("half bath", "half baths"),
@@ -340,7 +359,25 @@ present <- function(f) f %in% names(sales) && any(!is.na(suppressWarnings(as.num
 features <- cfg$features[vapply(cfg$features, present, logical(1))]
 for (f in setdiff(cfg$features, features)) note("Not in this file, so not priced: %s.", label_of(f))
 controls <- setdiff(cfg$controls, features); controls <- controls[vapply(controls, present, logical(1))]
-model_vars <- c(features, controls)
+# data_vars: the fields as recorded (cleaning, listing check, time index, data fingerprint).
+# model_vars: the adjustment model's columns. With half_bath_ratio set, full and half baths enter
+# that model as one count, bath_eq = full + ratio x half, so a half bath is priced at ratio x a full bath.
+data_vars <- c(features, controls)
+hb_ratio <- suppressWarnings(as.numeric(unlist(cfg$half_bath_ratio)))[1]
+bath_pooled <- isTRUE(is.finite(hb_ratio)) && "fb_ag" %in% features
+hb_in <- bath_pooled && "hb_ag" %in% features
+model_features <- if (bath_pooled) setdiff(replace(features, features == "fb_ag", "bath_eq"), "hb_ag") else features
+model_vars <- c(model_features, controls)
+line_group <- function(f) if (bath_pooled && f %in% c("fb_ag", "hb_ag")) "bath_eq" else f
+fmt_num <- function(v) format(v, scientific = FALSE, trim = TRUE)
+add_bath_eq <- function(df) {   # the pooled bathroom count from the recorded above-grade counts (NA when a count is unknown)
+  if (!bath_pooled) return(df)
+  fbv <- if ("fb_ag" %in% names(df)) suppressWarnings(as.numeric(df$fb_ag)) else rep(NA_real_, nrow(df))
+  hbv <- if (!hb_in) 0 else if ("hb_ag" %in% names(df)) suppressWarnings(as.numeric(df$hb_ag)) else rep(NA_real_, nrow(df))
+  df$bath_eq <- fbv + hb_ratio * hbv
+  df
+}
+sales <- add_bath_eq(sales)
 count_vars <- intersect(COUNT_VARS, features)
 sales$.row <- seq_len(nrow(sales))
 sales$date_used <- to_date(sales[[date_col]])
@@ -380,7 +417,7 @@ if (date_col == "contract_date" && isTRUE(cfg$trim_contract_edge) && "sale_date"
 }
 mark(!is.na(sales$gla) & sales$gla <= 0, "impossible GLA")
 mark(!is.na(yb_all) & (yb_all < 1700 | yb_all > 2100), "impossible year built")
-for (f in model_vars) mark(is.na(sales[[f]]), sprintf("unknown %s (left blank on a property where blank is not 'none')", tolower(label_of(f))))
+for (f in data_vars) mark(is.na(sales[[f]]), sprintf("unknown %s (left blank on a property where blank is not 'none')", tolower(label_of(f))))
 loc_var <- if (is.null(cfg$location) || cfg$location == "" || !cfg$location %in% names(sales) || all(blank(sales[[cfg$location]]))) "" else cfg$location
 if (loc_var != "") mark(blank(sales[[loc_var]]), sprintf("no %s value", loc_var))
 
@@ -429,7 +466,7 @@ if (!is.null(repeat_sales))
 ## ---- Listing weights ---------------------------------------------------------------
 # A bedroom, bath, garage or carport count far from what is typical for a sale's size
 # counts for less, never dropped. Typical = median count of the nearest sales by GLA.
-by_gla <- "gla" %in% model_vars
+by_gla <- "gla" %in% data_vars
 norms_at <- function(g0) {
   nb <- if (by_gla && !is.na(g0)) order(abs(dm$gla - g0), seq_len(nrow(dm)))[seq_len(norm_k)] else seq_len(nrow(dm))
   vapply(count_vars, function(f) median(dm[[f]][nb]), numeric(1))
@@ -475,7 +512,7 @@ tm_transform <- function(f, v) if (f == "gla") log(v) else if (f == "lot_sf") lo
 qtr_of <- function(dt) (as.integer(format(dt, "%m")) - 1L) %/% 3L + 1L
 tm_design <- function(dd) {
   cols <- list()
-  for (f in model_vars) cols[[paste0("f:", f)]] <- tm_transform(f, as.numeric(dd[[f]]))
+  for (f in data_vars) cols[[paste0("f:", f)]] <- tm_transform(f, as.numeric(dd[[f]]))
   for (l in tm_loc) cols[[paste0("loc:", l)]] <- as.numeric(dd$tm_loc == l)
   if (season_on) { qq <- qtr_of(dd$date_used); for (q in 2:4) cols[[paste0("season:Q", q)]] <- as.numeric(qq == q) }
   if (!length(cols)) return(matrix(0, nrow(dd), 0))
@@ -637,12 +674,18 @@ if (n < 150) note("NOTE: %d sales in the adjustment pool; earthUI and this workf
 # Which variables the pool can price: at least min_vary sales must differ from the most common value
 vary_n <- vapply(model_vars, function(f) as.integer(n - max(table(d[[f]]))), integer(1))
 eligible <- model_vars[vary_n >= cfg$min_vary]
-thin_priced <- features[!features %in% eligible]
+line_priced <- function(f) line_group(f) %in% eligible
+priced_lines <- features[vapply(features, line_priced, logical(1))]
+thin_priced <- features[!vapply(features, line_priced, logical(1))]
 ctrl_used <- controls[controls %in% eligible]
-note("Priced on the grid: %s.%s", paste(vapply(features[features %in% eligible], label_of, character(1)), collapse = ", "),
+note("Priced on the grid: %s.%s", paste(vapply(priced_lines, label_of, character(1)), collapse = ", "),
      if (length(ctrl_used)) sprintf(" Background controls in the model, never on the grid: %s.", paste(tolower(vapply(ctrl_used, label_of, character(1))), collapse = ", ")) else "")
 if (length(thin_priced)) note("Not enough data to price: %s. A line needs %d; those lines read NOT ENOUGH DATA unless the subject and comp match.",
-  paste(sprintf("%s (%d of %d sales differ from the most common value)", vapply(thin_priced, label_of, character(1)), vary_n[thin_priced], n), collapse = "; "), as.integer(cfg$min_vary))
+  paste(sprintf("%s (%d of %d sales differ from the most common value)", vapply(thin_priced, label_of, character(1)),
+                vapply(thin_priced, function(f) vary_n[[line_group(f)]], integer(1)), n), collapse = "; "), as.integer(cfg$min_vary))
+if (bath_pooled) note("Bathrooms: one count in the adjustment model, full baths plus %s x half baths (above grade), as a straight line. %s",
+  fmt_num(hb_ratio), if (hb_in) sprintf("The half-bath line is priced at %s%% of the full-bath rate (the appraiser's standard), not estimated separately.", fmt_num(round(100 * hb_ratio, 1))) else
+    "Half baths are not in this file, so the count is full baths only.")
 
 ## ---- Location coding (off unless a location variable is set) ------------------------
 loc_levels <- character(0); loc_ref <- NA_character_; subj_loc <- NA_character_; loc_status <- "not used"
@@ -682,6 +725,10 @@ pred_names <- colnames(X)
 X_sel <- X; d_norm <- dm_norm[in_pool, , drop = FALSE]
 if (!isFALSE(cfg$clip_for_selection)) for (f in intersect(pred_names, count_vars))
   X_sel[, f] <- pmin(pmax(X[, f], d_norm[, f] - cfg$count_weight_cut), d_norm[, f] + cfg$count_weight_cut)
+if (!isFALSE(cfg$clip_for_selection) && bath_pooled && "bath_eq" %in% pred_names && "fb_ag" %in% colnames(d_norm)) {
+  nb <- d_norm[, "fb_ag"] + (if (hb_in && "hb_ag" %in% colnames(d_norm)) hb_ratio * d_norm[, "hb_ag"] else 0)   # typical bathroom count for the size
+  X_sel[, "bath_eq"] <- pmin(pmax(X[, "bath_eq"], nb - cfg$count_weight_cut), nb + cfg$count_weight_cut)
+}
 group_of <- function(col) if (col %in% loc_dummy_names) "location" else col
 comp_loc_of <- function(cr) {   # location level used for a comp; unknown levels are flagged, never guessed
   if (loc_var == "") return(list(model = NULL, raw = NA, known = TRUE))
@@ -700,7 +747,7 @@ rec <- c(recipe(n), list(
   ncross = if (n < 200) 20L else if (n < 400) 16L else if (n < 700) 12L else if (n < 1200) 10L else if (n < 3000) 7L else 5L))
 for (k in names(rec)) if (is.null(cfg[[k]]) || is.na(cfg[[k]])) cfg[[k]] <- rec[[k]]
 rec_full <- list(nk = cfg$nk, minspan = cfg$minspan, endspan = cfg$endspan)
-lin_idx <- which(pred_names %in% c(cfg$linear_only, loc_dummy_names))
+lin_idx <- which(pred_names %in% c(unlist(cfg$linear_only), loc_dummy_names, if (bath_pooled) "bath_eq"))
 earth_fit <- function(Xf, yf, rl, degree = cfg$degree, penalty = cfg$penalty) {
   a <- list(x = Xf, y = yf, degree = degree, nk = rl$nk, minspan = rl$minspan, endspan = rl$endspan,
             penalty = penalty, newvar.penalty = cfg$newvar_penalty, thresh = cfg$thresh, pmethod = "backward")
@@ -787,6 +834,7 @@ for (f in features) {
   subj_df[[f]] <- to_num(v)
 }
 for (f in controls) subj_df[[f]] <- if (is.null(subject[[f]])) NA_real_ else to_num(subject[[f]])   # optional: a control never prices a line
+subj_df <- add_bath_eq(subj_df)
 subj_loc_model <- if (loc_var != "" && subj_loc %in% loc_levels) subj_loc else (if (loc_var != "") loc_ref else NULL)
 X_subj <- build_X(subj_df, loc_value = subj_loc_model)
 
@@ -804,6 +852,7 @@ if (!is.null(extra_comps)) {
 }
 if (length(missing_ids)) note("WARNING: comp id(s) not found in sales data or comps.csv: %s", paste(missing_ids, collapse = ", "))
 if (!nrow(comp_rows)) stop("No comparable sales found. Check comps.txt / comps.csv.")
+comp_rows <- add_bath_eq(comp_rows)   # recomputed so verified comps.csv rows get it too
 comp_rows$date_used <- to_date(comp_rows[[date_col]])
 comp_rows$sale_age <- as.numeric(eff_date - comp_rows$date_used)
 comp_rows$price_comp <- comp_rows$sale_price
@@ -836,13 +885,21 @@ if (time_gap > cfg$time_gap_days)
        round(time_gap), as.integer(cfg$time_gap_days))
 time_range_lo <- if (time_gap <= cfg$time_gap_days) 0 else time_gap
 
+# The subject's model row with one grid line's feature set to v. A full- or half-bath line moves the
+# pooled bathroom count by the full-bath difference or by half_bath_ratio x the half-bath difference.
+line_x <- function(f, v) {
+  x <- X_subj
+  if (line_group(f) != f) x[1, "bath_eq"] <- if (f == "fb_ag") v + (if (hb_in) hb_ratio * subj_df$hb_ag[1] else 0) else subj_df$fb_ag[1] + hb_ratio * v
+  else x[1, f] <- v
+  x
+}
 seg_list <- function(f, a, b) {   # value-contribution slope of each segment between a and b
   ks <- knots_of(f); pts <- sort(unique(c(a, b, ks[ks > min(a, b) & ks < max(a, b)])))
   if (length(pts) < 2) return(NULL)
+  lg <- line_group(f)
   do.call(rbind, lapply(seq_len(length(pts) - 1), function(i) {
     lo <- pts[i]; hi <- pts[i + 1]
-    xa <- X_subj; xb <- X_subj; xa[1, f] <- lo; xb[1, f] <- hi
-    data.frame(from = lo, to = hi, slope = (g_contrib(xb, f) - g_contrib(xa, f)) / (hi - lo)) }))
+    data.frame(from = lo, to = hi, slope = (g_contrib(line_x(f, hi), lg) - g_contrib(line_x(f, lo), lg)) / (hi - lo)) }))
 }
 segment_text <- function(f, a, b) {
   s <- seg_list(f, a, b); if (is.null(s) || nrow(s) < 2) return("")
@@ -893,10 +950,15 @@ time_line <- function(cr) {
 }
 
 line_keys <- c(features, if (loc_var != "") "location")
-model_lines <- line_keys[line_keys == "location" | line_keys %in% eligible]
+model_lines <- line_keys[line_keys == "location" | vapply(line_keys, line_priced, logical(1))]
 comp_X <- lapply(seq_len(nrow(comp_rows)), function(i) {
   cr <- comp_rows[i, ]; cdf <- data.frame(row.names = 1); for (f in eligible) cdf[[f]] <- if (f %in% names(cr)) as.numeric(cr[[f]]) else NA_real_
   build_X(cdf, loc_value = comp_loc_of(cr)$model) })
+# model rows for the full- and half-bath lines: the subject with only that count set to the comp's
+line_X <- lapply(seq_len(nrow(comp_rows)), function(i) {
+  out <- list()
+  if (bath_pooled && "bath_eq" %in% pred_names) for (f in intersect(c("fb_ag", "hb_ag"), features)) out[[f]] <- line_x(f, suppressWarnings(as.numeric(comp_rows[[f]][i])))
+  out })
 bs_subj <- basis_of(mterms, X_subj)
 lines <- list(); time_row <- integer(nrow(comp_rows))
 for (i in seq_len(nrow(comp_rows))) {
@@ -906,6 +968,7 @@ for (i in seq_len(nrow(comp_rows))) {
   X_c <- comp_X[[i]]; bc <- basis_of(mterms, X_c)
   for (grp in line_keys) {
     is_loc <- grp == "location"
+    lg <- if (is_loc) grp else line_group(grp)
     sv <- if (is_loc) subj_loc else subj_df[1, grp]
     cv <- if (is_loc) cl$raw else suppressWarnings(as.numeric(cr[[grp]]))
     show <- function(v) if (is.numeric(v)) as.character(round(v, 4)) else as.character(v)
@@ -918,13 +981,13 @@ for (i in seq_len(nrow(comp_rows))) {
         "NOT EXTRACTABLE: comp value missing (never imputed)", review_flag = ""))
       next
     }
-    if (!is_loc && !grp %in% eligible) {
+    if (!is_loc && !lg %in% eligible) {
       lines[[length(lines) + 1]] <- if (isTRUE(sv == cv)) c(rec_line, zero_line, list(status = "NO MODEL DIFFERENCE (same value or flat segment)", review_flag = "")) else
         c(rec_line, empty, list(status = sprintf("NOT ENOUGH DATA: only %d of the %d sales in the adjustment pool differ from the most common value (%d needed to price this line)",
-                                                 vary_n[[grp]], n, as.integer(cfg$min_vary)), review_flag = ""))
+                                                 vary_n[[lg]], n, as.integer(cfg$min_vary)), review_flag = ""))
       next
     }
-    if (!grp %in% groups_in_model) {
+    if (!lg %in% groups_in_model) {
       lines[[length(lines) + 1]] <- c(rec_line, zero_line, list(status = "NOT IN MODEL: below the GCV noise floor here", review_flag = ""))
       next
     }
@@ -932,8 +995,9 @@ for (i in seq_len(nrow(comp_rows))) {
       lines[[length(lines) + 1]] <- c(rec_line, empty, list(status = loc_status, review_flag = ""))
       next
     }
-    idx <- which(term_group == grp)
-    cvec <- rep(0, k); cvec[idx] <- (bs_subj[1, ] - bc[1, ])[idx]
+    idx <- which(term_group == lg)
+    bl <- if (lg != grp) basis_of(mterms, line_X[[i]][[grp]]) else bc
+    cvec <- rep(0, k); cvec[idx] <- (bs_subj[1, ] - bl[1, ])[idx]
     est <- sum(cvec * beta)
     se_c <- sqrt(max(0, drop(t(cvec) %*% V_cond %*% cvec))); se_h <- sqrt(max(0, drop(t(cvec) %*% V_hc1 %*% cvec)))
     ks <- if (is_loc) numeric(0) else knots_of(grp)
@@ -962,7 +1026,8 @@ hs_apply <- function(grid, r, v) {   # half-sample range and status for grid row
     grid$half_sample_n[r] <- nh; grid$half_sample_same_sign_n[r] <- ns
     grid$half_sample_share_nonzero[r] <- round(nz / nh, 3); grid$half_sample_same_sign[r] <- round(ns / nh, 3)
     if (abs(grid$adjustment[r]) >= 0.5) {   # integer thresholds: 90% and 60% of the half-samples
-      base <- if (10 * ns >= 9 * nh) "SUPPORTED" else if (10 * ns >= 6 * nh) "SUPPORTED, SIZE VARIABLE" else
+      clear0 <- if (grid$adjustment[r] > 0) q[[1]] > 0.5 else q[[2]] < -0.5   # SUPPORTED also needs the range clear of $0
+      base <- if (10 * ns >= 9 * nh && clear0) "SUPPORTED" else if (10 * ns >= 6 * nh) "SUPPORTED, SIZE VARIABLE" else
               sprintf("UNSTABLE: same sign in only %d of %d half-samples", as.integer(ns), as.integer(nh))
       grid$status[r] <- paste(c(base, if (isTRUE(grid$extrapolated[r])) "OUTSIDE MODELED DATA RANGE: extrapolated"), collapse = " | ")
     } }
@@ -990,7 +1055,9 @@ if (B_boot > 0) {
     bsb <- basis_of(mb$terms, X_subj)
     for (i in seq_along(comp_X)) {
       bcb <- basis_of(mb$terms, comp_X[[i]])   # a missing comp value only blanks the lines of its own variable (NA stays in that group)
-      for (gname in model_lines) { idx <- which(tg == gname); boot_adj[b, i, gname] <- if (length(idx)) sum((bsb[1, idx] - bcb[1, idx]) * mb$terms$coef[idx]) else 0 }
+      for (gname in model_lines) { lgn <- line_group(gname); idx <- which(tg == lgn)
+        bb <- if (lgn != gname) basis_of(mb$terms, line_X[[i]][[gname]]) else bcb
+        boot_adj[b, i, gname] <- if (length(idx)) sum((bsb[1, idx] - bb[1, idx]) * mb$terms$coef[idx]) else 0 }
     }
   }
   boot_freq <- round(freq / B_boot, 3)
@@ -1132,8 +1199,8 @@ if (isTRUE(cfg$leave_comps_out)) {
       tgl <- groups_of(ml$terms); bsl <- basis_of(ml$terms, X_subj); inf_rows <- list()
       for (r in seq_len(nrow(grid))) {
         if (!grid$feature[r] %in% model_lines || is.na(grid$adjustment[r])) next
-        ci <- match(grid$comp_mls[r], comp_rows$mls_id); idx <- which(tgl == grid$feature[r])
-        bcl <- basis_of(ml$terms, comp_X[[ci]]); v <- if (length(idx)) sum((bsl[1, idx] - bcl[1, idx]) * ml$terms$coef[idx]) else 0
+        ci <- match(grid$comp_mls[r], comp_rows$mls_id); fr <- grid$feature[r]; lgr <- line_group(fr); idx <- which(tgl == lgr)
+        bcl <- basis_of(ml$terms, if (lgr != fr) line_X[[ci]][[fr]] else comp_X[[ci]]); v <- if (length(idx)) sum((bsl[1, idx] - bcl[1, idx]) * ml$terms$coef[idx]) else 0
         if (is.na(v)) next
         grid$leave_comps_out[r] <- v
         lo <- grid$boot_low[r]; hi <- grid$boot_high[r]; out <- !is.na(lo) && (v < lo - 0.5 || v > hi + 0.5)
@@ -1164,12 +1231,14 @@ names(grid)[names(grid) == "boot_high"] <- "half_sample_p97.5"
 ## ---- Per-segment slopes and value-contribution curves (priced lines) ----------------
 segs <- list()
 for (f in features) {
-  if (!f %in% groups_in_model) { segs[[f]] <- data.frame(feature = f, from = ranges[[f]][1], to = ranges[[f]][2], slope_per_unit = 0, in_model = FALSE); next }
+  lg <- line_group(f)
+  if (!lg %in% groups_in_model) { segs[[f]] <- data.frame(feature = f, from = ranges[[f]][1], to = ranges[[f]][2], slope_per_unit = 0, in_model = FALSE); next }
   ks <- knots_of(f); bnd <- sort(unique(c(ranges[[f]][1], ks[ks > ranges[[f]][1] & ks < ranges[[f]][2]], ranges[[f]][2])))
+  if (length(bnd) < 2 && lg != f) {   # a bath count with one value in the pool: its rate still follows the bathroom count
+    segs[[f]] <- data.frame(feature = f, from = bnd, to = bnd, slope_per_unit = round(g_contrib(line_x(f, bnd + 1), lg) - g_contrib(line_x(f, bnd), lg), 2), in_model = TRUE); next }
   rows <- lapply(seq_len(length(bnd) - 1), function(i) {
-    xa <- X_subj; xb <- X_subj; xa[1, f] <- bnd[i]; xb[1, f] <- bnd[i + 1]
     data.frame(feature = f, from = bnd[i], to = bnd[i + 1],
-               slope_per_unit = round((g_contrib(xb, f) - g_contrib(xa, f)) / (bnd[i + 1] - bnd[i]), 2), in_model = TRUE) })
+               slope_per_unit = round((g_contrib(line_x(f, bnd[i + 1]), lg) - g_contrib(line_x(f, bnd[i]), lg)) / (bnd[i + 1] - bnd[i]), 2), in_model = TRUE) })
   segs[[f]] <- do.call(rbind, rows)
 }
 segments <- do.call(rbind, segs)
@@ -1216,7 +1285,7 @@ if (requireNamespace("MASS", quietly = TRUE)) {
   theil_sen <- function(x, yv) { set.seed(seeds$theilsen); nn <- length(x)
     ij <- if (nn * (nn - 1) / 2 > 50000) { a <- sample(nn, 50000, TRUE); b <- sample(nn - 1, 50000, TRUE); b <- b + (b >= a); cbind(a, b) } else t(combn(nn, 2))
     s <- (yv[ij[, 2]] - yv[ij[, 1]]) / (x[ij[, 2]] - x[ij[, 1]]); median(s[is.finite(s)]) }
-  battery <- do.call(rbind, lapply(features[features %in% eligible], function(f) {
+  battery <- do.call(rbind, lapply(unique(vapply(priced_lines, line_group, character(1))), function(f) {   # the pooled bathroom count is one row
     x <- as.numeric(d[[f]]); if (length(unique(x)) < 2) return(NULL)
     gpart <- if (f %in% groups_in_model) sapply(seq_len(n), function(i) g_contrib(X[i, , drop = FALSE], f)) else 0
     yv <- resid + gpart
@@ -1281,7 +1350,7 @@ lw_tab <- lw_tab[order(lw_tab$listing_weight, seq_len(nrow(lw_tab))), , drop = F
 # data gives the same SHA-256 in both.
 canon_num <- function(x) trimws(formatC(round(as.numeric(x), 6), format = "fg", digits = 15))
 canon_m <- cbind(ifelse(is.na(dm$mls_id), "", as.character(dm$mls_id)), canon_num(dm$price_used), canon_num(dm$sale_age),
-                 do.call(cbind, lapply(model_vars, function(f) canon_num(dm[[f]]))),
+                 do.call(cbind, lapply(data_vars, function(f) canon_num(dm[[f]]))),
                  if (loc_var != "") toupper(trimws(as.character(dm[[loc_var]]))), as.character(as.integer(in_pool)))
 data_hash <- sha256(paste(apply(canon_m, 1, paste, collapse = ","), collapse = "\n"))
 cfg_hash <- sha256(as.character(toJSON(cfg, auto_unbox = TRUE, null = "null")))
@@ -1297,7 +1366,7 @@ write.csv(transform(lw_tab, listing_weight = round(listing_weight, 6)), file.pat
 write.csv(excl_all, file.path(stage_dir, "exclusions.csv"), row.names = FALSE)
 if (!is.null(repeat_sales)) write.csv(repeat_sales, file.path(stage_dir, "repeat_sales.csv"), row.names = FALSE)
 if (!is.null(battery)) write.csv(battery, file.path(stage_dir, "battery.csv"), row.names = FALSE)
-write.csv(cbind(d[, c("mls_id", "address", "sale_price", "price_used", "sale_age", model_vars, if (loc_var != "") "loc")],
+write.csv(cbind(d[, c("mls_id", "address", "sale_price", "price_used", "sale_age", data_vars, setdiff(model_vars, data_vars), if (loc_var != "") "loc")],
                 time_factor = round(d$time_factor, 6), price_time_adjusted = round(d$price_ta), model_estimate = round(fitted), residual = round(resid),
                 listing_weight = round(d$lw, 6), price_weight = round(hub, 6), weight = round(wts, 6)),
           file.path(stage_dir, "model_data.csv"), row.names = FALSE)
@@ -1310,7 +1379,7 @@ scope <- paste("Scope and use: statistical analysis supporting the appraiser's a
   "the tool cannot comply with USPAP; the appraiser remains responsible for judging whether this output is accurate and relevant to the assignment.")
 seg_txt <- if (is.null(tm_segments)) "" else paste(sprintf("%s to %s %s/mo", tm_segments$from, tm_segments$to, fmt_pct(tm_segments$pct_per_month, 2)), collapse = "; ")
 time_method <- sprintf("Quality-adjusted log-price index from %d clean sales: log price on %s%s%s, plus a time curve that may bend only on a %d-month calendar grid with at least %d sales on each side%s, bends pruned by GCV (penalty %s). Listings far from typical and prices far from the model count for less (listing and Huber weights). Prices in the adjustment pool are brought to the effective date with it before MARS prices the features.",
-  n_market, paste(tolower(vapply(model_vars, label_of, "")), collapse = ", "), if (length(tm_loc)) ", location" else "", if (season_on) ", quarter of the year (reported, not applied)" else "",
+  n_market, paste(tolower(vapply(data_vars, label_of, "")), collapse = ", "), if (length(tm_loc)) ", location" else "", if (season_on) ", quarter of the year (reported, not applied)" else "",
   as.integer(cfg$time_knot_months), as.integer(cfg$time_min_side), if (B_boot > 0) sprintf(" (%d in the half-sample refits, which use half the sales)", min_side_h) else "", format(cfg$penalty))
 results <- list(
   scope_notice = scope,
@@ -1322,8 +1391,11 @@ results <- list(
               pool_ranges = pool_used, window = c(format(min(dm$date_used)), format(max(dm$date_used))),
               days_from_most_recent_sale_to_effective_date = round(time_gap), time_gap_days_allowed = cfg$time_gap_days,
               exclusion_counts = as.list(table(excl$exclude_reason)), notes = notes),
-  variables = list(priced = features, priced_in_model = features[features %in% eligible], not_enough_data = thin_priced,
-                   background_controls = ctrl_used, sales_differing_from_most_common = as.list(vary_n)),
+  variables = list(priced = features, priced_in_model = priced_lines, not_enough_data = thin_priced,
+                   background_controls = ctrl_used, sales_differing_from_most_common = as.list(vary_n),
+                   bathrooms = list(model = if (bath_pooled) "one count: full + ratio x half" else "full and half priced separately",
+                                    half_bath_ratio = if (bath_pooled) hb_ratio else NULL, model_column = if (bath_pooled) "bath_eq" else NULL),
+                   straight_lines = pred_names[lin_idx]),
   weights = list(listing_downweighted = nrow(lw_tab), typical_from_nearest = as.integer(norm_k), count_weight_cut = cfg$count_weight_cut,
                  lumped_weight = cfg$lumped_weight, huber_k = cfg$huber_k, model_price_downweighted = m_down, model_effective_n = round(n_eff(wts), 1),
                  time_price_downweighted = tm_down, time_effective_n = round(n_eff(tm$w), 1)),
@@ -1342,7 +1414,7 @@ results <- list(
                earth_selection = list(rsq = round(mod$earth$rsq, 4), grsq = round(mod$earth$grsq, 4)),
                params = list(degree = cfg$degree, nk = cfg$nk, minspan = cfg$minspan, endspan = cfg$endspan, penalty = cfg$penalty,
                              newvar_penalty = cfg$newvar_penalty, thresh = cfg$thresh, pmethod = "backward",
-                             nfold = cfg$nfold, ncross = cfg$ncross, stratify = TRUE),
+                             nfold = cfg$nfold, ncross = cfg$ncross, stratify = TRUE, half_bath_ratio = if (bath_pooled) hb_ratio else NULL),
                picked_in_half_samples = as.list(boot_freq)),
   location_effects = loc_effects, per_segment_slopes = segments,
   comp_diagnostics = comp_diag, repeat_sales = repeat_sales,
@@ -1359,9 +1431,14 @@ wf <- c(sprintf("WORKFILE NOTE: MARS / Regression Adjustment Support v%s", ENGIN
   sprintf("Run date: %s   Effective date: %s   Sale age basis: %s", Sys.Date(), format(eff_date), date_label),
   sprintf("Data: %d clean sales of %d in the export (%d excluded, reasons in exclusions.csv). Window %s to %s.",
           n_market, nrow(sales), nrow(excl), format(min(dm$date_used)), format(max(dm$date_used))),
-  sprintf("Priced lines: %s.%s%s", paste(vapply(features[features %in% eligible], label_of, character(1)), collapse = ", "),
+  sprintf("Priced lines: %s.%s%s", paste(vapply(priced_lines, label_of, character(1)), collapse = ", "),
           if (length(ctrl_used)) sprintf(" Background controls (never on the grid): %s.", paste(tolower(vapply(ctrl_used, label_of, character(1))), collapse = ", ")) else "",
           if (length(thin_priced)) sprintf(" Not enough data to price: %s.", paste(vapply(thin_priced, label_of, character(1)), collapse = ", ")) else ""),
+  if (bath_pooled) sprintf("Bathrooms: one count in the model, full baths plus %s x half baths (above grade), straight line.%s",
+          fmt_num(hb_ratio), if (hb_in) sprintf(" A half bath is priced at %s%% of a full bath (appraiser's standard), not estimated separately.", fmt_num(round(100 * hb_ratio, 1))) else "") else
+    "Bathrooms: full and half baths priced separately.",
+  sprintf("Straight lines (no bends): %s. Status SUPPORTED needs the same sign in at least 90%% of the half-sample refits and a half-sample range clear of $0.",
+          if (length(lin_idx)) paste(tolower(vapply(unique(vapply(pred_names[lin_idx], group_of, character(1))), label_of, character(1))), collapse = ", ") else "none"),
   sprintf("Weights: %d listing(s) with counts far from typical for their size counted for less (listing_weights.csv); %d of %d pool sales priced far from the model got Huber weights below 1. Nothing was dropped for either.",
           nrow(lw_tab), m_down, n),
   sprintf("Time index: %s", time_method),
