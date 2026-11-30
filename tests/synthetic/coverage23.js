@@ -14,7 +14,8 @@ const subjT = { gla: 95 * 2100, lot_sf: 60000, beds_ag: 24000, fb_ag: 28000, hb_
     const truth = JSON.parse(fs.readFileSync(path.join(REPS, `truth_${s}.json`), 'utf8')); const T = Object.fromEntries(truth.rows.map(r => [r.mls, r]));
     const ok = sales.filter(r => !T[r.mls_id].lumped && !T[r.mls_id].abuse && !T[r.mls_id].typo && T[r.mls_id].stype === 'Standard' && Math.abs(T[r.mls_id].value * 0 + 1) && r.sale_price < 5e6);
     const comps = [ok[7], ok[71], ok[150], ok[233]];
-    const o = { effectiveDate: truth.eff, halfSamples: 200, masterSeed: s };
+    // grid rules off (v2.5): this scores the model's amounts; the rules only blank grid lines (tests/grid_rules_test.js)
+    const o = { effectiveDate: truth.eff, halfSamples: 200, masterSeed: s, glaNoAdjustSf: null };
     if (mode === 'off') Object.assign(o, { countWeightCut: 1e9, huberK: 1e9, clipForSelection: false });
     const res = await A.run(sales, subject, comps, o);
     for (const L of res.grid) {

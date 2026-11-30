@@ -2,7 +2,7 @@
   "scope_notice": "Scope and use: statistical analysis supporting the appraiser's adjustment development. Per-unit figures and line amounts are model estimates with stated uncertainty, not confirmed market facts. The appraiser makes all final adjustment selections, within or outside the supported ranges. No indicated, reconciled or opinion-of-value figure is produced. Prepared with reference to USPAP Advisory Opinion 41 (Use of Technology in an Appraisal or Appraisal Review Assignment): the tool cannot comply with USPAP; the appraiser remains responsible for judging whether this output is accurate and relevant to the assignment.",
   "engine": {
     "name": "MARS / Regression Adjustment Support",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "earth_version": "5.3.3",
     "r_version": "R version 4.3.3 (2024-02-29)",
     "run_date": "2026-11-29"
@@ -33,7 +33,7 @@
       "distressed / non-market sale type": 11,
       "price above the time model's estimate by more than 3x (data error or not a market sale)": 2
     },
-    "notes": ["Raw Bright MLS export detected; mapped to standard schema (bedrooms and baths above grade; blank garage, half bath and carport = 0).", "Price screen: 2 sale(s) sold for more than 3x above or below what the time model expects for their features and date; left out of both pools and listed in exclusions: DEMO200019, DEMO200176.", "Cleaning: 320 sales in file, 307 clean, 13 excluded. Effective date 2026-09-15, sale age from closing date, window 2021-05-08 to 2026-08-18.", "Listing weights: 37 of 307 clean sales count for less because a bedroom, bath, garage or carport count sits more than 2 away from what is typical for their size (the median of the nearest 61 sales by GLA), or a finished basement has its lower-level rooms left blank while the main line shows more rooms than typical. Nothing is dropped for this; the list is in listing_weights.csv.", "Time index: 307 clean sales, log-price model with the model features and quarter of the year; bends allowed every 6 months with 20 sales on each side (9 candidate dates). Kept: overall slope. R-squared 0.857 (weighted). 49 sale(s) priced far from the time model got less weight.", "Adjustment pool: 281 of 307 clean sales inside your ranges (lot_sf 5,000 to any; year_built 1968 to any).", "Priced on the grid: Site, Bedrooms, Full baths, Half baths, Gross living area, Garage, Carport, Pool. Background controls in the model, never on the grid: year built, levels, finished basement.", "Bathrooms: one count in the adjustment model, full baths plus 0.5 x half baths (above grade), as a straight line. The half-bath line is priced at 50% of the full-bath rate (the appraiser's standard), not estimated separately.", "Adjustment model: MARS left out bedrooms, carport, levels, finished basement; each went back in as a straight line so every priced line gets a number and a range.", "Weighted fit: 64 of 281 pool sales priced far from the model (beyond 1.345 robust standard deviations) got less weight; with the listing weights the pool counts as 265 full-weight sales.", "Comps not in the modeled data (still adjusted, flagged): MANUAL001 (not in the sales file); MANUAL002 (not in the sales file).", "Comps outside your adjustment-pool ranges (still adjusted; lines that fall outside the modeled sales are flagged): DEMO200033.", "Comp listings that look off by the same test the pool sales get: C3 4066 Briar Gate Pl (finished basement with the lower-level rooms left blank and more above-grade rooms than typical (basement rooms probably listed on the main line)); C4 4099 Fox Hollow Dr (6 garage spaces where 2 is typical for its size). Check those records before relying on their count lines.", "FHFA check: FHFA all-transactions HPI, Fairfax County, VA (FRED ATNHPIUS51059A), annual, 2010 to 2025 (ends before the effective date, so its changes run to 2025 only). Compared with this index over the same annual periods.", "Leave-comps-out check: refit without the 3 comp(s) in the adjustment pool; 0 line(s) moved outside their half-sample range."]
+    "notes": ["Raw Bright MLS export detected; mapped to standard schema (bedrooms and baths above grade; blank garage, half bath and carport = 0).", "Price screen: 2 sale(s) sold for more than 3x above or below what the time model expects for their features and date; left out of both pools and listed in exclusions: DEMO200019, DEMO200176.", "Cleaning: 320 sales in file, 307 clean, 13 excluded. Effective date 2026-09-15, sale age from closing date, window 2021-05-08 to 2026-08-18.", "Listing weights: 37 of 307 clean sales count for less because a bedroom, bath, garage or carport count sits more than 2 away from what is typical for their size (the median of the nearest 61 sales by GLA), or a finished basement has its lower-level rooms left blank while the main line shows more rooms than typical. Nothing is dropped for this; the list is in listing_weights.csv.", "Time index: 307 clean sales, log-price model with the model features and quarter of the year; bends allowed every 6 months with 20 sales on each side (9 candidate dates). Kept: overall slope. R-squared 0.857 (weighted). 49 sale(s) priced far from the time model got less weight.", "Adjustment pool: 281 of 307 clean sales inside your ranges (lot_sf 5,000 to any; year_built 1968 to any).", "Priced on the grid: Site, Bedrooms, Full baths, Half baths, Gross living area, Garage, Carport, Pool. Background controls in the model, never on the grid: year built, levels, finished basement.", "Grid rules: a GLA difference of 100 sf or less gets no GLA adjustment. More than 100 sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment covers it. At 100 sf or less, the bedroom line is adjusted whenever the counts differ. Bath lines are always adjusted.", "Bathrooms: one count in the adjustment model, full baths plus 0.5 x half baths (above grade), as a straight line. The half-bath line is priced at 50% of the full-bath rate (the appraiser's standard), not estimated separately.", "Adjustment model: MARS left out bedrooms, carport, levels, finished basement; each went back in as a straight line so every priced line gets a number and a range.", "Weighted fit: 64 of 281 pool sales priced far from the model (beyond 1.345 robust standard deviations) got less weight; with the listing weights the pool counts as 265 full-weight sales.", "Comps not in the modeled data (still adjusted, flagged): MANUAL001 (not in the sales file); MANUAL002 (not in the sales file).", "Comps outside your adjustment-pool ranges (still adjusted; lines that fall outside the modeled sales are flagged): DEMO200033.", "Comp listings that look off by the same test the pool sales get: C3 4066 Briar Gate Pl (finished basement with the lower-level rooms left blank and more above-grade rooms than typical (basement rooms probably listed on the main line)); C4 4099 Fox Hollow Dr (6 garage spaces where 2 is typical for its size). Check those records before relying on their count lines.", "FHFA check: FHFA all-transactions HPI, Fairfax County, VA (FRED ATNHPIUS51059A), annual, 2010 to 2025 (ends before the effective date, so its changes run to 2025 only). Compared with this index over the same annual periods.", "Leave-comps-out check: refit without the 3 comp(s) in the adjustment pool; 0 line(s) moved outside their half-sample range."]
   },
   "variables": {
     "priced": ["lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"],
@@ -57,7 +57,12 @@
       "half_bath_ratio": 0.5,
       "model_column": "bath_eq"
     },
-    "straight_lines": ["beds_ag", "bath_eq", "carport"]
+    "straight_lines": ["beds_ag", "bath_eq", "carport"],
+    "grid_rules": {
+      "on": true,
+      "gla_no_adjust_sf": 100,
+      "bedroom_gla_rule": true
+    }
   },
   "weights": {
     "listing_downweighted": 37,
@@ -637,16 +642,6 @@
     },
     {
       "comp_mls": "DEMO200008",
-      "feature": "beds_ag",
-      "with_comps": -2855.38896582112,
-      "without_comps": -2061.55920045496,
-      "change": 793.829765366158,
-      "half_sample_p2.5": -8002.37374401718,
-      "half_sample_p97.5": 3989.8057273025,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200008",
       "feature": "fb_ag",
       "with_comps": -16386.8435753505,
       "without_comps": -15900.0801798526,
@@ -747,16 +742,6 @@
     },
     {
       "comp_mls": "DEMO200092",
-      "feature": "gla",
-      "with_comps": -8681.4560216316,
-      "without_comps": -8936.78654983606,
-      "change": -255.330528204455,
-      "half_sample_p2.5": -11953.7348273309,
-      "half_sample_p97.5": -6530.54524839998,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200092",
       "feature": "garage",
       "with_comps": 0,
       "without_comps": 0,
@@ -793,16 +778,6 @@
       "change": -790.728607460254,
       "half_sample_p2.5": 8180.05425218311,
       "half_sample_p97.5": 26599.164148649,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200022",
-      "feature": "beds_ag",
-      "with_comps": -5710.77793164224,
-      "without_comps": -4123.11840090992,
-      "change": 1587.65953073232,
-      "half_sample_p2.5": -16004.7474880344,
-      "half_sample_p97.5": 7979.61145460499,
       "outside_range": false
     },
     {
@@ -873,16 +848,6 @@
       "change": -1973.85173589909,
       "half_sample_p2.5": 26524.868626353,
       "half_sample_p97.5": 71544.1202932638,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "DEMO200033",
-      "feature": "beds_ag",
-      "with_comps": 2855.38896582112,
-      "without_comps": 2061.55920045496,
-      "change": -793.829765366158,
-      "half_sample_p2.5": -3989.80572730249,
-      "half_sample_p97.5": 8002.37374401718,
       "outside_range": false
     },
     {
@@ -1027,16 +992,6 @@
     },
     {
       "comp_mls": "MANUAL002",
-      "feature": "beds_ag",
-      "with_comps": 2855.38896582112,
-      "without_comps": 2061.55920045496,
-      "change": -793.829765366158,
-      "half_sample_p2.5": -3989.80572730249,
-      "half_sample_p97.5": 8002.37374401718,
-      "outside_range": false
-    },
-    {
-      "comp_mls": "MANUAL002",
       "feature": "fb_ag",
       "with_comps": 0,
       "without_comps": 0,
@@ -1096,16 +1051,6 @@
       "outside_range": false
     }
   ],
-  "local_validation": {
-    "gla_band_sf": 320,
-    "batch_n": 60,
-    "batch_gla_range": [1780, 2420],
-    "same_levels": true,
-    "batch_slope_per_sf": 83.04,
-    "batch_slope_se": 21.83,
-    "mars_avg_slope_over_band": 91.25,
-    "verdict": "LOCALLY VALIDATED"
-  },
   "bracketing": [
     {
       "feature": "lot_sf",
@@ -1195,7 +1140,7 @@
       "lms": 20300606
     },
     "data_sha256": "d00a66ead9636246832d37af7419e63ee473315915ed5a754126ee1bbfda0353",
-    "config_sha256": "90fb77b7f493acc0a0d4424eefa43afb47b7b7b688b8573bb8fd067f02db9006",
+    "config_sha256": "139e7f3663ebdb959270c571d5fad4e8f3ca29a1ae1220bf577f0d10e32ed61b",
     "deterministic": ["listing weights", "time index fit (IRLS, GCV pruning of the bends)", "MARS selection (GCV backward pruning) and the weighted refit", "segments", "conditional and HC1 SEs", "leave-comps-out refit"],
     "seed_dependent": ["CVRSq (fold assignment)", "half-sample ranges (adjustment model and time index)", "Theil-Sen pair sampling", "LMS"]
   }

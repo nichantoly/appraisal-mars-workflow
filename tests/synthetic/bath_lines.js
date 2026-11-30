@@ -1,4 +1,4 @@
-// Release gate for the room-count lines (v2.4). Same 16 synthetic markets, subject and comps as coverage23.js.
+// Release gate for the room-count lines (v2.4, unchanged in v2.5). Same 16 synthetic markets, subject and comps as coverage23.js.
 // For bedrooms, full baths, half baths, garage and GLA it reports the median miss and range width against the
 // true amounts, how many lines read $0 on a real difference, and how many SUPPORTED lines carry a half-sample
 // range that reaches $0. It exits 1 if any gate below fails.
@@ -21,7 +21,8 @@ const GATES = {   // v2.4 results were: full 20% miss and 76% width, half 11% mi
     const truth = JSON.parse(fs.readFileSync(path.join(REPS, `truth_${s}.json`), 'utf8')); const T = Object.fromEntries(truth.rows.map(r => [r.mls, r]));
     const ok = sales.filter(r => !T[r.mls_id].lumped && !T[r.mls_id].abuse && !T[r.mls_id].typo && T[r.mls_id].stype === 'Standard' && r.sale_price < 5e6);
     const comps = [ok[7], ok[71], ok[150], ok[233]];
-    const res = await A.run(sales, subject, comps, { effectiveDate: truth.eff, halfSamples: H, masterSeed: s });
+    // grid rules off (v2.5): the gate scores the model's amounts; the rules only blank grid lines (tests/grid_rules_test.js)
+    const res = await A.run(sales, subject, comps, { effectiveDate: truth.eff, halfSamples: H, masterSeed: s, glaNoAdjustSf: null });
     // a half bath is priced at halfBathRatio x the full-bath rate, exactly
     if (res.bathrooms && res.bathrooms.pooled) {
       const sf = res.segments.find(x => x.feature === 'fb_ag' && x.inModel), sh = res.segments.find(x => x.feature === 'hb_ag' && x.inModel);

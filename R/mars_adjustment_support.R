@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # =============================================================================
-# MARS / Regression Adjustment Support: Reference Implementation v2.4.0
+# MARS / Regression Adjustment Support: Reference Implementation v2.5.0
 # DC Metro Appraisals
 # =============================================================================
 # Computes adjustment SUPPORT only. It produces no indicated value, no
@@ -83,6 +83,22 @@
 #  The time index, the cleaning rules, the listing weights and the data SHA-256
 #  are unchanged: they still use full and half baths as recorded.
 #
+# v2.5 (the appraiser's grid rules; the GLA local validation check is gone):
+#  1. A GLA difference of 100 sf or less (gla_no_adjust_sf) gets no GLA
+#     adjustment; the GLA line reads NOT ADJUSTED with the reason. More than
+#     100 sf apart, GLA is adjusted. It is a hard line, not a judgment band.
+#  2. Bedrooms: at 100 sf or less the bedroom line is adjusted whenever the
+#     counts differ. Further apart, GLA is adjusted first and the bedroom line
+#     only when the bedroom difference runs the other way (a bigger comp with
+#     fewer bedrooms, a smaller comp with more). The same way (bigger with more,
+#     smaller with fewer) the GLA adjustment covers it and adjusting both would
+#     double count, so the bedroom line reads NOT ADJUSTED.
+#  3. Bath lines are always adjusted on their own.
+#  A NOT ADJUSTED line has no model amount; its grid entry is $0. Both rules use the comp's GLA and bedroom count as they appear on the grid
+#  (the export's GLA, which for an analysis pull is the assessor GLA, or the
+#  verified comps.csv row). gla_no_adjust_sf = null turns them off. They change
+#  grid lines only, never the model.
+#
 # USAGE
 #   Rscript mars_adjustment_support.R <sales.csv> <subject.csv> <comps> <out_dir> [config.json]
 #
@@ -109,7 +125,7 @@
 # =============================================================================
 
 suppressMessages({ library(earth); library(jsonlite) })
-ENGINE_VERSION <- "2.4.0"
+ENGINE_VERSION <- "2.5.0"
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) stop("Usage: Rscript mars_adjustment_support.R sales.csv subject.csv comps.txt[,comps.csv] out_dir [config.json]")
@@ -130,6 +146,8 @@ cfg <- list(
   features = c("lot_sf", "beds_ag", "fb_ag", "hb_ag", "gla", "garage", "carport", "pool"),   # priced, in grid order
   controls = c("year_built", "levels", "fin_bsmt"),   # background controls: in the model, never on the grid
   half_bath_ratio = 0.5,              # bathrooms are one count: full + half_bath_ratio x half (null = price them separately)
+  gla_no_adjust_sf = 100,             # grid rule: a GLA difference of this many sf or less is not adjusted (null = rules off)
+  bedroom_gla_rule = TRUE,            # grid rule: beyond it, bedrooms are adjusted only when they run opposite to GLA
   linear_only = c("beds_ag", "fb_ag", "hb_ag", "carport"),   # straight lines (the pooled bathroom count always is)
   location = "",                      # "" = the whole export is one market (default); a column name turns location on
   location_min_n = 5L,                # levels with fewer sales are pooled into OTHER
@@ -143,7 +161,6 @@ cfg <- list(
   degree = 1L, penalty = 2, newvar_penalty = 0.1, thresh = 0.001,
   nk = NA, minspan = NA, endspan = NA, nfold = NA, ncross = NA,
   bootstrap = 200L,                   # half-sample refits (name kept for v1.x config files)
-  gla_band = NA,
   interaction_check = TRUE,
   exclude_flip_purchases = TRUE,      # earlier sale of a property resold within flip_days for flip_ratio x or more
   flip_days = 365L, flip_ratio = 1.20,
@@ -333,7 +350,6 @@ eff_date <- to_date(subject$effective_date)
 if (is.na(eff_date)) stop("effective_date could not be parsed")
 for (cn in intersect(num_cols, names(subject))) subject[[cn]] <- to_num(subject[[cn]])
 subject_is_new <- isTRUE(to_num(subject$subject_is_new) == 1)
-if (!is.null(subject$gla_band) && !blank(subject$gla_band)) cfg$gla_band <- to_num(subject$gla_band)
 
 comp_ids <- character(0); extra_comps <- NULL
 for (p in strsplit(comps_arg, ",")[[1]]) {
@@ -683,6 +699,12 @@ note("Priced on the grid: %s.%s", paste(vapply(priced_lines, label_of, character
 if (length(thin_priced)) note("Not enough data to price: %s. A line needs %d; those lines read NOT ENOUGH DATA unless the subject and comp match.",
   paste(sprintf("%s (%d of %d sales differ from the most common value)", vapply(thin_priced, label_of, character(1)),
                 vapply(thin_priced, function(f) vary_n[[line_group(f)]], integer(1)), n), collapse = "; "), as.integer(cfg$min_vary))
+soft_sf <- suppressWarnings(as.numeric(unlist(cfg$gla_no_adjust_sf)))[1]
+rules_on <- isTRUE(is.finite(soft_sf)) && "gla" %in% features
+rules_text <- if (!rules_on) "" else paste0(sprintf("a GLA difference of %s sf or less gets no GLA adjustment", fmt_num(soft_sf)),
+  if (isTRUE(cfg$bedroom_gla_rule) && "beds_ag" %in% features) sprintf(". More than %s sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment covers it. At %s sf or less, the bedroom line is adjusted whenever the counts differ", fmt_num(soft_sf), fmt_num(soft_sf)) else "",
+  ". Bath lines are always adjusted.")
+if (rules_on) note("Grid rules: %s", rules_text)
 if (bath_pooled) note("Bathrooms: one count in the adjustment model, full baths plus %s x half baths (above grade), as a straight line. %s",
   fmt_num(hb_ratio), if (hb_in) sprintf("The half-bath line is priced at %s%% of the full-bath rate (the appraiser's standard), not estimated separately.", fmt_num(round(100 * hb_ratio, 1))) else
     "Half baths are not in this file, so the count is full baths only.")
@@ -951,6 +973,24 @@ time_line <- function(cr) {
 
 line_keys <- c(features, if (loc_var != "") "location")
 model_lines <- line_keys[line_keys == "location" | vapply(line_keys, line_priced, logical(1))]
+# The appraiser's grid rules, from the comp's GLA and bedroom count as they appear on the grid. A GLA
+# difference of gla_no_adjust_sf or less is not adjusted. Further apart, GLA is adjusted first and the
+# bedroom line only when the bedroom difference runs the other way. Returns "" when the line is priced.
+grid_rule <- function(f, cr) {
+  if (!rules_on || !f %in% c("gla", "beds_ag")) return("")
+  dg <- suppressWarnings(as.numeric(cr[["gla"]])) - subj_df$gla[1]
+  if (length(dg) != 1 || is.na(dg)) return("")
+  if (f == "gla") {
+    if (dg != 0 && abs(dg) <= soft_sf)
+      return(sprintf("NOT ADJUSTED: comp GLA is %s sf %s than the subject's; %s sf or less gets no GLA adjustment", fmt_num(abs(dg)), if (dg > 0) "bigger" else "smaller", fmt_num(soft_sf)))
+    return("")
+  }
+  if (!isTRUE(cfg$bedroom_gla_rule)) return("")
+  db <- suppressWarnings(as.numeric(cr[["beds_ag"]])) - subj_df$beds_ag[1]
+  if (length(db) != 1 || is.na(db) || db == 0 || abs(dg) <= soft_sf || sign(db) != sign(dg)) return("")
+  sprintf("NOT ADJUSTED: comp is %s sf %s with %s %s %s; the GLA adjustment covers it (adjusting both would double count)",
+          fmt_num(abs(dg)), if (dg > 0) "bigger" else "smaller", fmt_num(abs(db)), if (db > 0) "more" else "fewer", if (abs(db) == 1) "bedroom" else "bedrooms")
+}
 comp_X <- lapply(seq_len(nrow(comp_rows)), function(i) {
   cr <- comp_rows[i, ]; cdf <- data.frame(row.names = 1); for (f in eligible) cdf[[f]] <- if (f %in% names(cr)) as.numeric(cr[[f]]) else NA_real_
   build_X(cdf, loc_value = comp_loc_of(cr)$model) })
@@ -981,6 +1021,8 @@ for (i in seq_len(nrow(comp_rows))) {
         "NOT EXTRACTABLE: comp value missing (never imputed)", review_flag = ""))
       next
     }
+    rule <- if (is_loc) "" else grid_rule(grp, cr)
+    if (nzchar(rule)) { lines[[length(lines) + 1]] <- c(rec_line, empty, list(status = rule, review_flag = "")); next }
     if (!is_loc && !lg %in% eligible) {
       lines[[length(lines) + 1]] <- if (isTRUE(sv == cv)) c(rec_line, zero_line, list(status = "NO MODEL DIFFERENCE (same value or flat segment)", review_flag = "")) else
         c(rec_line, empty, list(status = sprintf("NOT ENOUGH DATA: only %d of the %d sales in the adjustment pool differ from the most common value (%d needed to price this line)",
@@ -1299,26 +1341,6 @@ if (requireNamespace("MASS", quietly = TRUE)) {
   rownames(battery) <- NULL
 }
 
-## ---- Local validation (GLA band, same levels) on partial residuals -------------------
-local_val <- list(verdict = "not run")
-if ("gla" %in% features && "gla" %in% eligible) {
-  band <- if (is.na(cfg$gla_band)) max(250, rnd(0.15 * X_subj[1, "gla"] / 10) * 10) else cfg$gla_band   # round half up, as in the browser
-  same_lv <- "levels" %in% eligible && !is.na(subj_df$levels[1])
-  inb <- abs(d$gla - X_subj[1, "gla"]) <= band & (if (same_lv) d$levels == subj_df$levels[1] else TRUE)
-  if (sum(inb) >= 10) {
-    gpart <- sapply(which(inb), function(i) g_contrib(X[i, , drop = FALSE], "gla"))
-    yv <- resid[inb] + gpart; xv <- d$gla[inb]
-    sl <- coef(lm(yv ~ xv))[2]
-    xr <- range(xv); xa <- X_subj; xb <- X_subj; xa[1, "gla"] <- xr[1]; xb[1, "gla"] <- xr[2]
-    mars_avg <- (g_contrib(xb, "gla") - g_contrib(xa, "gla")) / diff(xr)
-    se_sl <- summary(lm(yv ~ xv))$coefficients[2, 2]
-    local_val <- list(gla_band_sf = band, batch_n = sum(inb), batch_gla_range = xr, same_levels = same_lv,
-      batch_slope_per_sf = round(sl, 2), batch_slope_se = round(se_sl, 2), mars_avg_slope_over_band = round(mars_avg, 2),
-      verdict = if (1.96 * se_sl >= abs(sl)) "NOT INFORMATIVE: the local slope is too noisy to confirm or reject the model rate" else
-                if (abs(sl - mars_avg) <= 1.96 * se_sl) "LOCALLY VALIDATED" else "DIVERGES: FLAG FOR APPRAISER JUDGMENT")
-  } else local_val <- list(gla_band_sf = band, batch_n = sum(inb), verdict = "BATCH TOO SMALL")
-}
-
 ## ---- Bracketing (selected comps vs subject) -------------------------------------------
 bracket <- lapply(features, function(f) { cv <- if (f %in% names(comp_rows)) to_num(comp_rows[[f]]) else numeric(0); cv <- cv[!is.na(cv)]; sv <- subj_df[1, f]
   list(feature = f, subject = sv, comp_min = if (length(cv)) min(cv) else NA, comp_max = if (length(cv)) max(cv) else NA,
@@ -1394,8 +1416,9 @@ results <- list(
   variables = list(priced = features, priced_in_model = priced_lines, not_enough_data = thin_priced,
                    background_controls = ctrl_used, sales_differing_from_most_common = as.list(vary_n),
                    bathrooms = list(model = if (bath_pooled) "one count: full + ratio x half" else "full and half priced separately",
-                                    half_bath_ratio = if (bath_pooled) hb_ratio else NULL, model_column = if (bath_pooled) "bath_eq" else NULL),
-                   straight_lines = pred_names[lin_idx]),
+                                    half_bath_ratio = if (bath_pooled) hb_ratio else NA, model_column = if (bath_pooled) "bath_eq" else NA),
+                   straight_lines = pred_names[lin_idx],
+                   grid_rules = list(on = rules_on, gla_no_adjust_sf = if (rules_on) soft_sf else NA, bedroom_gla_rule = rules_on && isTRUE(cfg$bedroom_gla_rule))),
   weights = list(listing_downweighted = nrow(lw_tab), typical_from_nearest = as.integer(norm_k), count_weight_cut = cfg$count_weight_cut,
                  lumped_weight = cfg$lumped_weight, huber_k = cfg$huber_k, model_price_downweighted = m_down, model_effective_n = round(n_eff(wts), 1),
                  time_price_downweighted = tm_down, time_effective_n = round(n_eff(tm$w), 1)),
@@ -1418,7 +1441,7 @@ results <- list(
                picked_in_half_samples = as.list(boot_freq)),
   location_effects = loc_effects, per_segment_slopes = segments,
   comp_diagnostics = comp_diag, repeat_sales = repeat_sales,
-  comp_influence = influence, local_validation = local_val, bracketing = bracket, interaction_diagnostic = inter,
+  comp_influence = influence, bracketing = bracket, interaction_diagnostic = inter,
   reproducibility = list(master_seed = cfg$master_seed, derived_seeds = seeds, data_sha256 = data_hash, config_sha256 = cfg_hash,
                          deterministic = c("listing weights", "time index fit (IRLS, GCV pruning of the bends)", "MARS selection (GCV backward pruning) and the weighted refit", "segments", "conditional and HC1 SEs", "leave-comps-out refit"),
                          seed_dependent = c("CVRSq (fold assignment)", "half-sample ranges (adjustment model and time index)", "Theil-Sen pair sampling", "LMS")))
@@ -1437,6 +1460,7 @@ wf <- c(sprintf("WORKFILE NOTE: MARS / Regression Adjustment Support v%s", ENGIN
   if (bath_pooled) sprintf("Bathrooms: one count in the model, full baths plus %s x half baths (above grade), straight line.%s",
           fmt_num(hb_ratio), if (hb_in) sprintf(" A half bath is priced at %s%% of a full bath (appraiser's standard), not estimated separately.", fmt_num(round(100 * hb_ratio, 1))) else "") else
     "Bathrooms: full and half baths priced separately.",
+  if (rules_on) sprintf("Grid rules: %s", rules_text) else "Grid rules: off (every line priced as the model gives it).",
   sprintf("Straight lines (no bends): %s. Status SUPPORTED needs the same sign in at least 90%% of the half-sample refits and a half-sample range clear of $0.",
           if (length(lin_idx)) paste(tolower(vapply(unique(vapply(pred_names[lin_idx], group_of, character(1))), label_of, character(1))), collapse = ", ") else "none"),
   sprintf("Weights: %d listing(s) with counts far from typical for their size counted for less (listing_weights.csv); %d of %d pool sales priced far from the model got Huber weights below 1. Nothing was dropped for either.",

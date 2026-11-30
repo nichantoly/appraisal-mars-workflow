@@ -1,8 +1,9 @@
-WORKFILE NOTE: MARS / Regression Adjustment Support v2.4.0
+WORKFILE NOTE: MARS / Regression Adjustment Support v2.5.0
 Run date: 2026-11-29   Effective date: 2026-09-15   Sale age basis: closing date
 Data: 307 clean sales of 320 in the export (13 excluded, reasons in exclusions.csv). Window 2021-05-08 to 2026-08-18.
 Priced lines: Site, Bedrooms, Full baths, Half baths, Gross living area, Garage, Carport, Pool. Background controls (never on the grid): year built, levels, finished basement.
 Bathrooms: one count in the model, full baths plus 0.5 x half baths (above grade), straight line. A half bath is priced at 50% of a full bath (appraiser's standard), not estimated separately.
+Grid rules: a GLA difference of 100 sf or less gets no GLA adjustment. More than 100 sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment covers it. At 100 sf or less, the bedroom line is adjusted whenever the counts differ. Bath lines are always adjusted.
 Straight lines (no bends): bedrooms, bathrooms (per full bath), carport. Status SUPPORTED needs the same sign in at least 90% of the half-sample refits and a half-sample range clear of $0.
 Weights: 37 listing(s) with counts far from typical for their size counted for less (listing_weights.csv); 64 of 281 pool sales priced far from the model got Huber weights below 1. Nothing was dropped for either.
 Time index: Quality-adjusted log-price index from 307 clean sales: log price on site, bedrooms, full baths, half baths, gross living area, garage, carport, pool, year built, levels, finished basement, quarter of the year (reported, not applied), plus a time curve that may bend only on a 6-month calendar grid with at least 20 sales on each side (10 in the half-sample refits, which use half the sales), bends pruned by GCV (penalty 2). Listings far from typical and prices far from the model count for less (listing and Huber weights). Prices in the adjustment pool are brought to the effective date with it before MARS prices the features.
@@ -12,7 +13,7 @@ Median-to-median as pulled (yearly medians, 2026 as the base year to date): 2021
 FHFA check: FHFA all-transactions HPI, Fairfax County, VA (FRED ATNHPIUS51059A) (annual, 2010 to 2025), compared over the same periods; 2 time line(s) flagged.
 Leave-comps-out check: 0 line(s) moved outside their half-sample range when the comps were left out of the fit.
 Data rules: gross prices; sales after the effective date excluded; likely flip purchases excluded; sales with no MLS exposure excluded.
-Data SHA-256: d00a66ead9636246832d37af7419e63ee473315915ed5a754126ee1bbfda0353   Config SHA-256: 90fb77b7f493acc0a0d4424eefa43afb47b7b7b688b8573bb8fd067f02db9006   Master seed: 20260606
+Data SHA-256: d00a66ead9636246832d37af7419e63ee473315915ed5a754126ee1bbfda0353   Config SHA-256: 139e7f3663ebdb959270c571d5fad4e8f3ca29a1ae1220bf577f0d10e32ed61b   Master seed: 20260606
 Review flags: 4 grid line(s) flagged (REVERSED SEGMENT 2, FHFA CHECK 2, COMP INFLUENCE 0, OUTSIDE ITS RANGE 0); see comp_grid.csv, review_flag column.
 
 Scope and use: statistical analysis supporting the appraiser's adjustment development. Per-unit figures and line amounts are model estimates with stated uncertainty, not confirmed market facts. The appraiser makes all final adjustment selections, within or outside the supported ranges. No indicated, reconciled or opinion-of-value figure is produced. Prepared with reference to USPAP Advisory Opinion 41 (Use of Technology in an Appraisal or Appraisal Review Assignment): the tool cannot comply with USPAP; the appraiser remains responsible for judging whether this output is accurate and relevant to the assignment.

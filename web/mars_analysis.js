@@ -3,7 +3,7 @@
    or opinion-of-value figure. */
 var MarsAnalysis = (function (M) {
   "use strict";
-  var VERSION = "2.4.0";
+  var VERSION = "2.5.0";
   var MONTH = 30.4375;
 
   // ------------------------------------------------------------------ parsing
@@ -309,6 +309,8 @@ var MarsAnalysis = (function (M) {
     controls: ["year_built", "levels", "fin_bsmt"],
     halfBathRatio: 0.5,     // bathrooms are one count in the adjustment model: full + halfBathRatio x half (null = price them separately)
     linearOnly: ["beds_ag", "fb_ag", "hb_ag", "carport"],   // straight lines (the pooled bathroom count always is)
+    glaNoAdjustSf: 100,     // grid rule: a GLA difference of this many sf or less is not adjusted (null = rules off)
+    bedroomGlaRule: true,   // grid rule: beyond it, bedrooms are adjusted only when they run opposite to GLA
     location: "", locationMinN: 5,
     minVary: 10,            // a line is priced only when at least this many pool sales differ from the most common value
     countWeightCut: 2,      // a bedroom, bath, garage or carport count more than this far from what is typical for the sale's size gets less weight
@@ -317,7 +319,7 @@ var MarsAnalysis = (function (M) {
     huberK: 1.345, irlsMaxIter: 30, irlsTol: 1e-6,   // prices far from the model count for less (Huber weights)
     clipForSelection: true,  // where MARS looks for bends, counts far from typical are pulled in to the edge of the normal band
     excludeSaleTypes: ["REO", "BANK OWNED", "SHORT SALE", "FORECLOSURE", "AUCTION"],
-    penalty: 2, newvarPenalty: 0.1, thresh: 0.001, halfSamples: 200, glaBand: NaN, subjectIsNew: false,
+    penalty: 2, newvarPenalty: 0.1, thresh: 0.001, halfSamples: 200, subjectIsNew: false,
     timeGapDays: 91,   // newest clean sale more than this many days before the effective date: time lines flagged (1004MC "current 3 months")
     expectedPositive: ["gla", "lot_sf", "beds_ag", "fb_ag", "hb_ag", "garage", "carport", "pool"],
     poolRanges: {},          // adjustment pool: { gla: [2200, 3200], year_built: [1985, 2015], lot_sf: [6000, 20000] }; NaN or null = open end
@@ -374,6 +376,7 @@ var MarsAnalysis = (function (M) {
   function monthKey(dn) { return dayStr(dn).slice(0, 7); }
   function fmtPct(v, digits) { if (!isFinite(v)) return "NA"; return (v >= 0 ? "+" : "-") + Math.abs(100 * v).toFixed(digits === undefined ? 1 : digits) + "%"; }
   function gfmt(v) { return String(+v); }   // R %g for plain numbers like 3 or 2.5
+  function fmtN(v) { return String(Number((+v).toPrecision(7))); }   // R format(v, scientific = FALSE): 7 significant digits
   function qOrNa(v, p) { var w = v.filter(function (x) { return isFinite(x); }); return w.length >= 20 ? quantile7(w, p) : NaN; }
 
   // FHFA (or any price index) series from pasted text or a CSV: FRED downloads (observation_date,value),
@@ -762,6 +765,12 @@ var MarsAnalysis = (function (M) {
       (ctrlUsed.length ? " Background controls in the model, never on the grid: " + ctrlUsed.map(function (f) { return LABELS[f].toLowerCase(); }).join(", ") + "." : ""));
     if (thinPriced.length) notes.push("Not enough data to price: " + thinPriced.map(function (f) { return LABELS[f] + " (" + varyInfo[lineGroup(f)].nDiff + " of " + n + " sales differ from the most common value)"; }).join("; ") +
       ". A line needs " + cfg.minVary + "; those lines read NOT ENOUGH DATA unless the subject and comp match.");
+    // the appraiser's grid rules (they change grid lines only, never the model)
+    var ruleSf = num(cfg.glaNoAdjustSf), rulesOn = isFinite(ruleSf) && features.indexOf("gla") >= 0;
+    var rulesText = !rulesOn ? "" : "a GLA difference of " + fmtN(ruleSf) + " sf or less gets no GLA adjustment" +
+      (cfg.bedroomGlaRule === true && features.indexOf("beds_ag") >= 0 ? ". More than " + fmtN(ruleSf) + " sf apart, GLA is adjusted first and the bedroom line only when the bedroom difference runs the other way (a bigger comp with fewer bedrooms, a smaller comp with more); the same way, the GLA adjustment covers it. At " + fmtN(ruleSf) + " sf or less, the bedroom line is adjusted whenever the counts differ" : "") +
+      ". Bath lines are always adjusted.";
+    if (rulesOn) notes.push("Grid rules: " + rulesText);
     if (bathPooled) notes.push("Bathrooms: one count in the adjustment model, full baths plus " + String(hbRatio) + " x half baths (above grade), as a straight line. " +
       (hbIn ? "The half-bath line is priced at " + String(Math.round(1000 * hbRatio) / 10) + "% of the full-bath rate (the appraiser's standard), not estimated separately." :
         "Half baths are not in this file, so the count is full baths only."));
@@ -1013,6 +1022,24 @@ var MarsAnalysis = (function (M) {
     }
     var lineKeys = features.concat(locVar ? ["location"] : []);
     var modelLines = lineKeys.filter(function (g) { return g === "location" || linePriced(g); });
+    // The appraiser's grid rules, from the comp's GLA and bedroom count as they appear on the grid. A GLA
+    // difference of glaNoAdjustSf or less is not adjusted. Further apart, GLA is adjusted first and the
+    // bedroom line only when the bedroom difference runs the other way. Returns "" when the line is priced.
+    function gridRule(f, cr) {
+      if (!rulesOn || (f !== "gla" && f !== "beds_ag")) return "";
+      var dg = num(cr.gla) - subjRow.gla;
+      if (!isFinite(dg)) return "";
+      if (f === "gla") {
+        if (dg !== 0 && Math.abs(dg) <= ruleSf)
+          return "NOT ADJUSTED: comp GLA is " + fmtN(Math.abs(dg)) + " sf " + (dg > 0 ? "bigger" : "smaller") + " than the subject's; " + fmtN(ruleSf) + " sf or less gets no GLA adjustment";
+        return "";
+      }
+      if (cfg.bedroomGlaRule !== true) return "";
+      var db = num(cr.beds_ag) - subjRow.beds_ag;
+      if (!isFinite(db) || db === 0 || Math.abs(dg) <= ruleSf || Math.sign(db) !== Math.sign(dg)) return "";
+      return "NOT ADJUSTED: comp is " + fmtN(Math.abs(dg)) + " sf " + (dg > 0 ? "bigger" : "smaller") + " with " + fmtN(Math.abs(db)) + " " + (db > 0 ? "more" : "fewer") + " " +
+        (Math.abs(db) === 1 ? "bedroom" : "bedrooms") + "; the GLA adjustment covers it (adjusting both would double count)";
+    }
     var grid = [], timeLine = [];
     var bs = basis(Xs);
     compRows.forEach(function (cr, ci) {
@@ -1044,6 +1071,8 @@ var MarsAnalysis = (function (M) {
                   hsLo: NaN, hsHi: NaN, hsShare: NaN, hsSame: NaN, knot: false, extrap: false, segments: [], status: "", tone: "", review: "", loo: NaN };
         var naComp = isLoc ? !cr._loc.known : isNaN(cv);
         if (naComp) { L.status = isLoc ? "NOT EXTRACTABLE: comp location level not in the modeled data" : "NOT EXTRACTABLE: comp value missing (never imputed)"; L.tone = "na"; grid.push(L); return; }
+        var rule = isLoc ? "" : gridRule(grp, cr);   // no model amount; the grid entry is $0
+        if (rule) { L.status = rule; L.tone = "zero"; grid.push(L); return; }
         if (!isLoc && eligible.indexOf(lg) < 0) {
           if (sv === cv) { L.adj = 0; L.seC = L.seH = L.lo = L.hi = 0; L.status = "NO MODEL DIFFERENCE (same value or flat segment)"; L.tone = "zero"; }
           else { L.status = "NOT ENOUGH DATA: only " + varyInfo[lg].nDiff + " of the " + n + " sales in the adjustment pool differ from the most common value (" + cfg.minVary + " needed to price this line)"; L.tone = "na"; }
@@ -1312,25 +1341,6 @@ var MarsAnalysis = (function (M) {
       return { feature: f, label: LABELS[f] || f, inMars: inM, picked: mod.picked.indexOf(f) >= 0, ols: o ? o.beta[1] : NaN, theilSen: theilSen(xs, yv, tsSeed), lad: lad(xs, yv), grouped: groupedQuintiles(xs, yv) };
     }).filter(Boolean);
 
-    // ---- local validation (GLA band, same levels), partial residuals
-    var localVal = { verdict: "not run" };
-    if (features.indexOf("gla") >= 0 && eligible.indexOf("gla") >= 0) {
-      var sgb = num(subject.gla_band), gb = isFinite(sgb) ? sgb : cfg.glaBand;
-      var sg = subjRow.gla, band = isFinite(gb) ? gb : Math.max(250, Math.round(0.15 * sg / 10) * 10);
-      var sameLv = eligible.indexOf("levels") >= 0 && isFinite(subjRow.levels);
-      var inb = d.map(function (rw) { return Math.abs(rw.gla - sg) <= band && (!sameLv || rw.levels === subjRow.levels); });
-      var cnt = inb.filter(Boolean).length;
-      if (cnt >= 10) {
-        var xv2 = [], yv2 = [];
-        d.forEach(function (rw, ii) { if (inb[ii]) { xv2.push(rw.gla); yv2.push(resid[ii] + gContrib(X[ii], "gla")); } });
-        var ol = ols([xv2], yv2), xr = [Math.min.apply(null, xv2), Math.max.apply(null, xv2)];
-        var mAvg = slopeBetween("gla", xr[0], xr[1]);
-        localVal = { band: band, n: cnt, range: xr, slope: ol.beta[1], se: ol.se[1], marsAvg: mAvg, sameLevels: sameLv,
-                     verdict: 1.96 * ol.se[1] >= Math.abs(ol.beta[1]) ? "NOT INFORMATIVE: the local slope is too noisy to confirm or reject the model rate" :
-                       Math.abs(ol.beta[1] - mAvg) <= 1.96 * ol.se[1] ? "LOCALLY VALIDATED" : "DIVERGES: FLAG FOR APPRAISER JUDGMENT" };
-      } else localVal = { band: band, n: cnt, verdict: "BATCH TOO SMALL" };
-    }
-
     // ---- bracketing
     var bracketing = features.map(function (f) {
       var cv = compRows.map(function (cr) { return num(cr[f]); }).filter(function (v) { return !isNaN(v); });
@@ -1362,6 +1372,7 @@ var MarsAnalysis = (function (M) {
       countWeightCut: cfg.countWeightCut, lumpedWeight: cfg.lumpedWeight, normShare: cfg.normShare, normMin: cfg.normMin, huberK: cfg.huberK, irlsMaxIter: cfg.irlsMaxIter, irlsTol: cfg.irlsTol,
       poolRanges: poolUsed, timeKnotMonths: cfg.timeKnotMonths, timeMinSide: cfg.timeMinSide, timeSeason: String(cfg.timeSeason), timeScreenRatio: cfg.timeScreenRatio,
       fhfaLabel: fhfa ? fhfa.label : null, leaveCompsOut: !!cfg.leaveCompsOut, halfBathRatio: bathPooled ? hbRatio : null,
+      glaNoAdjustSf: rulesOn ? ruleSf : null, bedroomGlaRule: rulesOn && cfg.bedroomGlaRule === true,
       straightLines: colNames.filter(function (c, k) { return linpreds[k]; }),
       degree: 1, nk: fitOpts.nk, minspan: fitOpts.minspan, endspan: fitOpts.endspan, penalty: cfg.penalty, newvarPenalty: cfg.newvarPenalty,
       thresh: cfg.thresh, pmethod: "backward", nfold: nfold, ncross: ncross, halfSamples: H, masterSeed: cfg.masterSeed,
@@ -1387,11 +1398,12 @@ var MarsAnalysis = (function (M) {
               nDown: tmDown, nEff: nEff(tm.w) },
       features: features, eligible: eligible, pricedInModel: pricedLines, controls: ctrlUsed, thin: thinPriced, varyInfo: varyInfo,
       bathrooms: { pooled: bathPooled, ratio: bathPooled ? hbRatio : null, column: bathPooled ? "bath_eq" : null },
+      gridRules: { on: rulesOn, glaNoAdjustSf: rulesOn ? ruleSf : null, bedroomGlaRule: rulesOn && cfg.bedroomGlaRule === true, text: rulesText },
       lineGroup: features.reduce(function (o, f) { o[f] = lineGroup(f); return o; }, {}), locVar: locVar, subjectLocation: subjLoc, locStatus: locStatus, subjectRow: subjRow,
       comps: compRows.map(function (cr) { return { mls_id: cr.mls_id, address: cr.address, sale_price: cr.sale_price, price: cr.price_comp,
         sale_age: cr.sale_age, date: dayStr(cr[dateKey]), inFit: cr._inFit, inMarket: cr._inMarket, location: cr._loc.raw, listingWeight: cr._lw.w, listingWhy: cr._lw.why.join("; ") }; }),
       grid: grid, segments: segments, curves: curves, ranges: ranges, locEffects: locEffects,
-      compDiag: compDiag, battery: battery, localVal: localVal, bracketing: bracketing,
+      compDiag: compDiag, battery: battery, bracketing: bracketing,
       repeatSales: repeatSales, influence: influence,
       weights: { listing: listingRows, nListing: listingRows.length, normK: normK, price: priceRows, nPrice: priceRows.length },
       modelData: d.map(function (rw, ii) {
